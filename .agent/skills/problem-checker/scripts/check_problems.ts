@@ -458,7 +458,7 @@ export async function runProblemChecker(options: ProblemCheckerOptions): Promise
 }
 
 function helpText(): string {
-    return `Problem Checker v${VERSION}\n\nUsage:\n  npx tsx check_problems.ts [directory]\n  npx tsx check_problems.ts --fix [directory]\n  npx tsx check_problems.ts --fix --json [directory]\n\nExit codes: 0 clean/skipped, 1 diagnostics remain, 2 checker error`;
+    return `Problem Checker v${VERSION}\n\nUsage:\n  npm run problem-check -- [directory]\n  npm run problem-check -- --fix [directory]\n  npm run problem-check -- --fix --json [directory]\n\nExit codes: 0 clean/skipped, 1 diagnostics remain, 2 checker error`;
 }
 
 async function main(argv = process.argv.slice(2)): Promise<number> {

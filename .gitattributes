@@ -1,3 +1,6 @@
+# Auto detect text files and perform LF normalization
+* text=auto eol=lf
+
 # PikaKit — Linguist Overrides
 # Force correct language detection for GitHub stats
 

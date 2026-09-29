@@ -30,7 +30,9 @@ interface CheckConfig {
 
 const CORE_CHECKS: CheckConfig[] = [
     { name: 'Workflow Audit', category: 'Core', script: '.agent/scripts/audit_workflows.ts', required: true, args: () => [] },
+    { name: 'Global Rule Audit', category: 'Core', script: '.agent/scripts/audit_rules.ts', required: true, args: () => [] },
     { name: 'Skill Audit', category: 'Core', script: '.agent/scripts/skill-audit.ts', required: true, args: () => [] },
+    { name: 'Knowledge Audit', category: 'Core', script: '.agent/skills/knowledge-linter/scripts/audit_knowledge.ts', required: true, args: () => [] },
     { name: 'Security Scan', category: 'Core', script: '.agent/skills/knowledge-compiler/scripts/secret-scanner.ts', required: true, args: () => ['--all'] },
     { name: 'TypeScript Typecheck', category: 'Core', script: '.agent/scripts/typecheck.ts', required: true, args: () => [] },
     { name: 'Test Suite', category: 'Core', script: '.agent/scripts/run-tests.ts', required: true, args: () => [] },

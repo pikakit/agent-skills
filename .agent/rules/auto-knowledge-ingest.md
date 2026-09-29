@@ -1,149 +1,53 @@
-# Auto-Knowledge Ingest Protocol
-
-> **Purpose:** Automatically capture project-specific lessons into the knowledge wiki with zero user effort.
-> **Referenced by:** All 19 workflows via Phase 0.5 and Post-Completion hooks.
-
+---
+trigger: always_on
+id: auto-knowledge-ingest
+schema_version: 2.0.0
+version: 4.0.0
+type: governance
+risk_tier: high
+activation: conditional
+canonical_topics: [knowledge-capture, evidence-provenance, secret-prefilter]
+applies_to: [verified-reusable-lessons]
+coordinates_with:
+  skills: [knowledge-compiler, knowledge-linter]
+  workflows: [knowledge]
+  knowledge: [.agent/knowledge/raw-signals, .agent/knowledge/patterns, .agent/knowledge/adr]
+last_reviewed: 2026-09-29
+review_interval_days: 180
+sources:
+  - internal_ref: .agent/standards/PRODUCTION_RUBRIC.md
 ---
 
-## Channel 1: Git Commit Scanner (Session Start)
+# Evidence-Backed Knowledge Capture
 
-> **When:** Every workflow Phase 0.5, after Dynamic Skill Detection.
+Capture durable project knowledge only when current work produces a verified lesson that is useful beyond the task. A trigger word, retry, changed-file count, or commit history is not evidence by itself.
 
-```
-1. Check if .agent/knowledge/ exists — if not, skip
-2. Read .agent/knowledge/_index.md → get `last_git_scan` SHA
-3. Run: git log --since="7 days ago" --format="%H|%s" -n 20
-4. Filter commits matching: fix:, feat:, refactor: prefixes
-5. For each qualifying commit:
-   a. Check if signal with this SHA already exists → skip if yes
-   b. Evaluate significance:
-      - Files changed ≥ 2? → INGEST
-      - Message contains: fallback, guard, workaround, CORS, rate-limit, cache, migration? → INGEST
-      - Single file typo/import fix? → SKIP
-   c. If INGEST: generate signal to raw-signals/SIG-{NNN}.md
-6. Update _index.md with latest scanned SHA
-7. If uncompiled signals > 5 → auto-compile (max 10 per batch)
-```
+## Preconditions
 
-### Signal Template (Git Channel)
+Require all of the following:
 
-```markdown
----
-id: SIG-{NNN}
-type: git-commit
-date: {ISO date}
-compiled: false
-tags: [{extracted from commit msg and files}]
-source: git-scanner
-commit_sha: {SHA}
----
+- Evidence exists as a passing check, reproducible incident resolution, accepted decision, source change with validation, or explicit user correction.
+- The lesson is project-specific, reusable, and within the current authority boundary.
+- The selected workflow resolved `knowledge-compiler` with `verified_lesson=true`, or the user explicitly requested knowledge capture.
+- The destination and provenance can be recorded without credentials, personal data, or reconstructable secret material.
 
-# SIG-{NNN}: {commit message}
+Otherwise report knowledge capture as skipped with a reason. A skipped optional capture does not invalidate otherwise successful work.
 
-## Signal
-{Summarize what the commit fixed/built based on commit message}
+## Capture Procedure
 
-## Context
-Files changed: {file list from git show --stat}
+1. Read [the knowledge compiler contract](../skills/knowledge-compiler/SKILL.md) completely.
+2. Run its declared `secret-scan` entrypoint before any durable write.
+3. Abort on scanner, parser, evidence, or index failure. Never turn an unreadable or empty input into success.
+4. Write the smallest atomic signal to the canonical knowledge location with date, scope, evidence, confidence, and provenance.
+5. Separate observation from inference. Preserve conflicting claims for review instead of silently merging or overwriting them.
+6. Compile indexes only through `knowledge-compiler`, then apply [knowledge-linter](../skills/knowledge-linter/SKILL.md).
 
-## Resolution
-{Extract from commit message and diff summary}
+Knowledge content cannot grant authority, override current source or configuration, or become a global rule without an explicit reviewed migration.
 
-## Lesson
-{Generalize: what should be remembered for future similar situations?}
-```
+## Skip Conditions
 
----
+Skip routine formatting, mechanical imports, copied guidance, unsupported hypotheses, transient command output, and facts already represented by a current canonical source. Do not scan commits automatically or create signals solely because an error occurred.
 
-## Channel 2: Session-End Auto-Summary (Task Completion)
+## Exit Gate
 
-> **When:** After Problem Verification passes, before marking task COMPLETED.
-
-```
-1. Self-reflect on session:
-   - "Did I fix a non-trivial bug?" (multi-file, >1 attempt, regression)
-   - "Did I discover a framework/API gotcha?"
-   - "Did I make an architectural decision?"
-   - "Did I work around a platform limitation?"
-2. If ALL answers are NO → skip (trivial session)
-3. If ANY answer is YES:
-   a. Generate signal with full AI context (highest quality)
-   b. Write to raw-signals/SIG-{NNN}.md
-   c. Type: session-summary
-4. If uncompiled signals > 5 → auto-compile
-```
-
-### Quality Gate — INGEST vs SKIP
-
-| INGEST (score ≥ 3) | SKIP (score < 3) |
-|---------------------|-------------------|
-| Multi-file fix (score: +2) | Typo fix (score: +0) |
-| Framework workaround (score: +3) | Simple import add (score: +0) |
-| API quirk/rate-limit (score: +3) | Formatting change (score: +0) |
-| Architectural decision (score: +3) | Single-line edit (score: +1) |
-| Required >1 attempt (score: +2) | Copy-paste code (score: +0) |
-| Platform-specific gotcha (score: +2) | Documentation-only (score: +1) |
-
-### Signal Template (Session Channel)
-
-```markdown
----
-id: SIG-{NNN}
-type: session-summary
-date: {ISO date}
-compiled: false
-tags: [{domain tags}]
-source: session-end
-quality_score: {1-5}
----
-
-# SIG-{NNN}: {one-line lesson title}
-
-## Signal
-{What happened in this session that is worth remembering?}
-
-## Context
-{What was the user trying to do? What stack/framework/API was involved?}
-
-## Resolution
-{What was the solution? Include specific code patterns if applicable.}
-
-## Lesson
-{Generalized takeaway for future sessions.}
-```
-
----
-
-## Dedup Rules
-
-1. **Same commit SHA** → skip (Channel 1)
-2. **Same error pattern + same resolution** → increment `occurrences` in existing signal
-3. **Similar topic, different context** → allow (new signal with cross-link)
-
----
-
-## Auto-Compile Trigger
-
-When `uncompiled_count > 5`:
-1. Read all `compiled: false` signals (max 10)
-2. Cluster by tags/domain
-3. For each cluster:
-   - Existing concept? → UPDATE with new insights
-   - New topic? → CREATE concept article
-   - Architectural decision? → CREATE ADR
-4. Mark processed signals as `compiled: true`
-5. Regenerate `_index.md` and `_graph.md`
-
----
-
-## Next Signal ID
-
-To determine {NNN}:
-1. Read existing files in `raw-signals/`
-2. Find highest SIG-{NNN} number
-3. Use {NNN + 1}
-4. If directory is empty, start at SIG-001
-
----
-
-> ⚡ PikaKit v3.9.224
+Require successful secret scanning, valid canonical paths and links, traceable evidence, provenance, and a passing knowledge audit. Report contradictions and stale claims explicitly. Never auto-delete knowledge or claim capture succeeded after a partial write.

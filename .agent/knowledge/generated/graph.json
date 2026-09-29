@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.0.0",
+  "nodes": [
+    {
+      "id": "CON-002",
+      "kind": "concept",
+      "path": "concepts/antigravity-cdp-automation.md",
+      "status": "verified"
+    },
+    {
+      "id": "CON-003",
+      "kind": "concept",
+      "path": "concepts/claude-skill-metadata-standard.md",
+      "status": "verified"
+    },
+    {
+      "id": "CON-001",
+      "kind": "concept",
+      "path": "concepts/import-strategy.md",
+      "status": "verified"
+    },
+    {
+      "id": "CON-004",
+      "kind": "concept",
+      "path": "concepts/knowledge-wiki-architecture.md",
+      "status": "verified"
+    },
+    {
+      "id": "ADR-001",
+      "kind": "decision",
+      "path": "decisions/ADR-001-path-alias.md",
+      "status": "proposed"
+    },
+    {
+      "id": "ADR-002",
+      "kind": "decision",
+      "path": "decisions/ADR-002-markdown-source-of-truth.md",
+      "status": "accepted"
+    },
+    {
+      "id": "ADR-003",
+      "kind": "decision",
+      "path": "decisions/ADR-003-evidence-gated-promotion.md",
+      "status": "accepted"
+    },
+    {
+      "id": "ADR-004",
+      "kind": "decision",
+      "path": "decisions/ADR-004-derived-lexical-index.md",
+      "status": "proposed"
+    },
+    {
+      "id": "GOTCHA-001",
+      "kind": "gotcha",
+      "path": "gotchas/GOTCHA-001-cdp-prompt-targeting.md",
+      "status": "observed"
+    }
+  ],
+  "edges": [
+    {
+      "from": "ADR-004",
+      "to": "ADR-002",
+      "type": "evidence"
+    },
+    {
+      "from": "CON-001",
+      "to": "ADR-001",
+      "type": "evidence"
+    },
+    {
+      "from": "CON-001",
+      "to": "ADR-001",
+      "type": "links"
+    },
+    {
+      "from": "CON-002",
+      "to": "GOTCHA-001",
+      "type": "links"
+    },
+    {
+      "from": "CON-004",
+      "to": "ADR-002",
+      "type": "links"
+    },
+    {
+      "from": "CON-004",
+      "to": "ADR-003",
+      "type": "links"
+    },
+    {
+      "from": "CON-004",
+      "to": "ADR-004",
+      "type": "links"
+    },
+    {
+      "from": "GOTCHA-001",
+      "to": "CON-002",
+      "type": "links"
+    }
+  ]
+}

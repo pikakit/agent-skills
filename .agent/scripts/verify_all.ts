@@ -40,7 +40,9 @@ const VERIFICATION_SUITE: VerificationCategory[] = [
         category: 'Core Integrity',
         checks: [
             { name: 'Workflow Audit', script: '.agent/scripts/audit_workflows.ts', required: true, args: () => [] },
+            { name: 'Global Rule Audit', script: '.agent/scripts/audit_rules.ts', required: true, args: () => [] },
             { name: 'Skill Audit', script: '.agent/scripts/skill-audit.ts', required: true, args: () => [] },
+            { name: 'Knowledge Audit', script: '.agent/skills/knowledge-linter/scripts/audit_knowledge.ts', required: true, args: () => [] },
             { name: 'TypeScript Typecheck', script: '.agent/scripts/typecheck.ts', required: true, args: () => [] },
             { name: 'Test Suite', script: '.agent/scripts/run-tests.ts', required: true, args: () => [] },
             { name: 'Studio Data Integrity', script: '.agent/skills/studio/scripts/validate_data.ts', required: true, args: () => [] },

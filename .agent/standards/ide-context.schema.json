@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pikakit.com/schemas/ide-context-v1.json",
+  "title": "PikaKit IDE Retrieval Context v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "workspace", "task", "platform", "ide"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "workspace": { "type": "string", "minLength": 1, "maxLength": 260 },
+    "task": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "active_file": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "symbol": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "language": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "message"],
+        "properties": {
+          "severity": { "enum": ["error", "warning", "information", "hint"] },
+          "code": { "anyOf": [{ "type": "string" }, { "type": "number" }] },
+          "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "file": { "type": "string", "minLength": 1, "maxLength": 1000 },
+          "symbol": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    "workflow": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "platform": { "enum": ["windows", "linux", "macos", "web", "unknown"] },
+    "ide": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "runtime": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "frameworks": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+    "budget_bytes": { "type": "integer", "minimum": 1024, "maximum": 65536, "default": 4096 }
+  }
+}

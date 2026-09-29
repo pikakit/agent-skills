@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pikakit.com/schemas/evidence-v1.json",
+  "title": "PikaKit Immutable Evidence Record v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "schema_version", "captured_at", "source", "scope", "observation", "redaction", "integrity", "immutable"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^EVD-[0-9]{3,}$" },
+    "schema_version": { "const": "1.0.0" },
+    "captured_at": { "type": "string", "format": "date-time" },
+    "immutable": { "const": true },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ref"],
+      "properties": {
+        "type": { "enum": ["repo_file", "regression_test", "command_result", "user_decision", "official_url", "observation"] },
+        "ref": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "exit_code": { "type": "integer" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "command_result" } }, "required": ["type"] },
+          "then": {
+            "properties": { "exit_code": { "type": "integer" } },
+            "required": ["exit_code"]
+          },
+          "else": { "properties": { "exit_code": false } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "official_url" } }, "required": ["type"] },
+          "then": { "properties": { "ref": { "type": "string", "format": "uri", "pattern": "^https://" } } }
+        }
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspace"],
+      "properties": {
+        "workspace": { "type": "string", "minLength": 1 },
+        "component": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "ide": { "type": "string", "minLength": 1 }
+      }
+    },
+    "observation": { "type": "string", "minLength": 20, "maxLength": 8000 },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scanned", "secrets_found"],
+      "properties": {
+        "scanned": { "const": true },
+        "secrets_found": { "type": "integer", "minimum": 0 },
+        "fields_removed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "digest"],
+      "properties": {
+        "algorithm": { "const": "sha256" },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    }
+  }
+}

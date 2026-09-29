@@ -53,10 +53,10 @@ PikaKit turns AI into a deterministic engineering system:
 
 **With PikaKit:**
 - AI follows enforced engineering rules
-- Errors become permanent knowledge
-- Fixes evolve into reusable Skills
-- Workflows execute end-to-end autonomously
-- **Dynamic Skill Detection** auto-loads domain expertise based on your prompt
+- Verified lessons can be promoted into reviewed knowledge
+- Stable knowledge can become reusable Skills after explicit review
+- Workflows expose deterministic routing and validation contracts
+- **Dynamic Skill Detection** resolves declared capabilities from observed context
 
 ---
 
@@ -98,37 +98,77 @@ You → AI → PikaKit → Production Code
 
 ### 2️⃣ Autonomous Workflows
 Run complex tasks with a single command:
-- `/autopilot` — plan → build → test → ship
+- `/autopilot` — route → plan → execute → integrate → verify
 - `/think` — structured decision-making
 - `/diagnose` — hypothesis-driven debugging
 
-> All 7 core workflows include **Phase 0: Dynamic Skill Detection** — automatically scanning your prompt for domain signals (SEO, Auth, Mobile, etc.) and injecting the right specialist skills at runtime.
+> All 19 workflows use schema-validated required and conditional skill routes. `workflow:resolve` selects only capabilities supported by installed skill descriptors and exposes executable entrypoints explicitly.
 
 ### 3️⃣ Self-Learning Knowledge Engine
-Every failure becomes permanent:
-- **Errors** → captured
-- **Fixes** → compiled
-- **Patterns** → turned into new Skills
+Only verified, reusable lessons become durable knowledge:
+- **Evidence** → immutable, redacted records and scoped signals
+- **Accepted lessons** → schema-validated concepts, gotchas, playbooks, invariants, or decisions
+- **Generated indexes** → deterministic BM25 catalog, graph, and lexical index
+- **IDE context** → local JSON query and byte-bounded context packs
+
+Markdown under `.agent/knowledge/` remains authoritative. Capture and promotion are dry-run by default; writes require `--apply`. Proposed, stale, future-dated, superseded, or inapplicable knowledge is excluded from default retrieval.
+
+```bash
+# Inspect corpus state and generated-index drift
+npm run knowledge -- status --format json
+
+# Capture a reviewed event, then rebuild deterministic artifacts
+npm run knowledge -- capture --input event.json --apply --format json
+npm run knowledge -- compile --apply --format json
+
+# Validate the corpus and generated artifacts
+npm run validate:knowledge -- --format json
+npm run validate:knowledge:generated
+```
+
+For Antigravity and other IDEs, pass a local payload conforming to `.agent/standards/ide-context.schema.json`:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "workspace": "agent-skill-kit",
+  "task": "diagnose a TypeScript import error",
+  "active_file": "src/example.ts",
+  "language": "typescript",
+  "diagnostics": [{ "severity": "error", "code": "TS2307", "message": "Cannot find module" }],
+  "platform": "windows",
+  "ide": "antigravity",
+  "budget_bytes": 4096
+}
+```
+
+```bash
+npm run knowledge:retrieve -- query .agent/knowledge --input ide-context.json
+npm run knowledge:retrieve -- context .agent/knowledge --input ide-context.json --budget 4096
+```
+
+The protocol is local and read-only. PikaKit does not claim an Antigravity extension, silently ingest chat or Git history, or approve IDE permissions.
 
 ### 4️⃣ Modular Rules Architecture
-4 focused rule files that control AI behavior:
+5 focused rule files define governance without duplicating workflow or skill contracts:
 
 | File | Purpose |
 |------|---------|
-| `GEMINI.md` | Supreme Law — safety, skill routing, hard gate |
-| `autopilot.md` | Autonomous execution, agent hierarchy, metrics |
-| `code-rules.md` | Task classification, code standards, checklists |
-| `dynamic-skill-detection.md` | Phase 0 domain signal → skill mapping (25 domains) |
+| `GEMINI.md` | Authority, safety, and irreversible-action boundaries |
+| `autopilot.md` | Multi-workstream execution aligned with `/autopilot` |
+| `code-rules.md` | Mutation, verification, and completion invariants |
+| `dynamic-skill-detection.md` | Capability-based workflow routing and failure contract |
+| `auto-knowledge-ingest.md` | Evidence-backed knowledge capture contract |
 
-> Zero duplication — each fact lives in exactly one file. Others cross-reference.
+> Workflow phases live in the typed workflow catalog, skill capabilities live in `SKILL.md`, and project facts live in the evidence-backed knowledge base.
 
 Each rule-based skill exposes a compact generated `AGENTS.md` manifest. Full deterministic content is versioned in `references/AGENTS.full.md`; `npm run validate` rejects stale artifacts, invalid schemas, stale reviews, unapproved sources, and routing regressions.
 
 ### 5️⃣ IDE Execution Layer
-A PikaKit Engine extension that gives AI real-world control:
-- Reads errors in real-time
-- Prevents destructive actions
-- Handles UI interactions automatically
+A validated local contract connects editor context to PikaKit:
+- IDE diagnostics and active-file context use a versioned JSON schema
+- Retrieval is local, deterministic, and budget-bounded
+- Mutating actions remain subject to the editor and user permission model
 
 ---
 
@@ -137,9 +177,9 @@ A PikaKit Engine extension that gives AI real-world control:
 PikaKit operates under strict safeguards:
 
 - **Human approval** for critical operations
-- **Automatic Git checkpoints** before risky changes
-- **Multi-layer rollback system** (6 levels)
-- **Zero destructive actions** without confirmation
+- **Dry-run by default** for knowledge capture and promotion
+- **Byte-exact transactional rollback** for writes owned by the knowledge compiler
+- **No inferred authority** for destructive actions or IDE permission prompts
 
 *Autonomy without control is dangerous. PikaKit gives you both.*
 
@@ -213,7 +253,7 @@ npx pikakit
 
 <div align="center">
 
-**PikaKit v3.9.224** · 52 Skills · 19 Workflows · 5 Rules · Phase 0 Dynamic Detection
+**PikaKit v3.9.224** · 52 Skills · 19 Workflows · 5 Rules · Schema-Validated Routing
 
 [⭐ Star on GitHub](https://github.com/pikakit/agent-skills) · [Install via npm](https://www.npmjs.com/package/pikakit) · [pikakit.com](https://pikakit.com)
 

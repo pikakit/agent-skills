@@ -14,6 +14,8 @@ metadata:
   negative_triggers: [root cause investigation, architectural code review]
   coordinates_with: [debug-pro, code-review, typescript-expert]
   capabilities: [diagnostic classification, bounded auto-fix, regression rollback]
+  entrypoints:
+    check: {script: .agent/skills/problem-checker/scripts/check_problems.ts, network: false}
   platforms: [node, windows, linux, macos]
   last_reviewed: 2026-09-28
   review_interval_days: 90
@@ -34,8 +36,8 @@ Run the TypeScript checker, distinguish diagnostics from operational errors, and
 ## CLI
 
 ```bash
-npx tsx .agent/skills/problem-checker/scripts/check_problems.ts [directory]
-npx tsx .agent/skills/problem-checker/scripts/check_problems.ts --fix --json [directory]
+npm run problem-check -- [directory]
+npm run problem-check -- --fix --json [directory]
 ```
 
 Exit codes are `0` for clean, `1` when diagnostics remain, and `2` for configuration or checker errors. JSON mode emits one document.

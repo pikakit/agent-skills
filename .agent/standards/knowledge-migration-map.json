@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0.0",
+  "migration": "knowledge-plane-v1",
+  "source_inventory": {
+    "markdown_files": 20,
+    "durable_claim_files": 9,
+    "empty_pattern_registries": 9,
+    "manifests": 2
+  },
+  "target_inventory": {
+    "durable_artifacts": 9,
+    "decisions": 4,
+    "concepts": 4,
+    "gotchas": 1,
+    "templates": 1,
+    "manifests": 2
+  },
+  "excluded_from_active_inventory": ["archive", "evidence", "generated", "templates"],
+  "entries": [
+    {
+      "from": ".agent/knowledge/_index.md",
+      "to": [".agent/knowledge/_index.md"],
+      "operation": "rewritten",
+      "preserved": "All non-empty artifacts remain discoverable; status and active/non-active boundaries are now explicit."
+    },
+    {
+      "from": ".agent/knowledge/_graph.md",
+      "to": [".agent/knowledge/_graph.md"],
+      "operation": "rewritten",
+      "preserved": "Evidence, architecture, governance, and backlink relationships were retained and corrected."
+    },
+    {
+      "from": ".agent/knowledge/adr/ADR-001-path-alias.md",
+      "to": [".agent/knowledge/decisions/ADR-001-path-alias.md"],
+      "operation": "moved_and_corrected",
+      "preserved": "Path-alias motivation, resolver parity trade-off, and refactor benefits remain; unsupported current-state claims were changed to proposed."
+    },
+    {
+      "from": ".agent/knowledge/adr/ADR-002-memory-sqlite-separation.md",
+      "to": [".agent/knowledge/decisions/ADR-002-markdown-source-of-truth.md"],
+      "operation": "moved_and_corrected",
+      "preserved": "Markdown authority and derived-cache separation remain; absent SQLite, embedding, and extension claims are historical context only."
+    },
+    {
+      "from": ".agent/knowledge/adr/ADR-003-epistemic-membrane.md",
+      "to": [".agent/knowledge/decisions/ADR-003-evidence-gated-promotion.md"],
+      "operation": "moved_and_corrected",
+      "preserved": "Anti-bloat intent, candidate clustering, exclusion guardrails, historical formula, and proposed tables remain, but similarity no longer grants promotion authority."
+    },
+    {
+      "from": ".agent/knowledge/adr/ADR-004-fts5-search-index.md",
+      "to": [".agent/knowledge/decisions/ADR-004-derived-lexical-index.md"],
+      "operation": "moved_and_corrected",
+      "preserved": "BM25, weighted fields, prefix search, incremental hashes, and FTS5 remain candidate techniques; absent CLI and database capabilities are no longer claimed."
+    },
+    {
+      "from": ".agent/knowledge/concepts/antigravity-cdp-automation.md",
+      "to": [".agent/knowledge/concepts/antigravity-cdp-automation.md", ".agent/knowledge/gotchas/GOTCHA-001-cdp-prompt-targeting.md"],
+      "operation": "split_and_hardened",
+      "preserved": "Selector-collision and destructive-action concerns remain; permission approval is now an explicit authority boundary."
+    },
+    {
+      "from": ".agent/knowledge/concepts/claude-skill-metadata-standard.md",
+      "to": [".agent/knowledge/concepts/claude-skill-metadata-standard.md"],
+      "operation": "rewritten",
+      "preserved": "Schema validation and mechanical migration guidance remain; unverified external field claims were replaced with repository schema evidence."
+    },
+    {
+      "from": ".agent/knowledge/concepts/import-strategy.md",
+      "to": [".agent/knowledge/concepts/import-strategy.md"],
+      "operation": "rewritten",
+      "preserved": "Resolver consistency, circular dependency risk, and build validation remain; broken PTN-001 WikiLink was removed."
+    },
+    {
+      "from": ".agent/knowledge/concepts/knowledge-wiki-architecture.md",
+      "to": [".agent/knowledge/concepts/knowledge-wiki-architecture.md"],
+      "operation": "expanded",
+      "preserved": "Markdown knowledge, explicit promotion, index/graph compilation, and separation from transient session state remain."
+    },
+    {
+      "from": ".agent/knowledge/raw-signals/INT-001-cdp-submit-modal-priority.md",
+      "to": [".agent/knowledge/gotchas/GOTCHA-001-cdp-prompt-targeting.md"],
+      "operation": "promoted_with_status_observed",
+      "preserved": "Reported selector collision, loose run matching, traversal order, transcript exclusion, and verification gap remain; auto-approval was removed."
+    },
+    {
+      "from": ".agent/knowledge/patterns/git-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "GIT prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/import-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "IMP prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/logic-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "LOG prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/npm-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "NPM prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/shell-syntax-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "SHL prefix and PowerShell/Bash, environment, pipeline, and error-handling concerns are retained in the template comment."
+    },
+    {
+      "from": ".agent/knowledge/patterns/style-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "STY prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/syntax-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "SYN prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/type-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "TYP prefix and evidence-before-capture intent are retained in the non-active template."
+    },
+    {
+      "from": ".agent/knowledge/patterns/workflow-patterns.md",
+      "to": [".agent/knowledge/templates/pattern-register.md.tmpl"],
+      "operation": "consolidated_template",
+      "preserved": "FLOW prefix and evidence-before-capture intent are retained in the non-active template."
+    }
+  ]
+}

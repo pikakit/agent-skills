@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0.0",
+  "policy": "Public workflow filenames and slash-command identities are preserved. Shared boilerplate moves to one protocol; domain behavior moves to typed phase and skill routes.",
+  "section_mappings": [
+    {
+      "legacy": "Meta-Agents Integration",
+      "target": ".agent/scripts/workflow-catalog.ts",
+      "disposition": "Opaque agent IDs removed; orchestration is expressed through validated skill capabilities."
+    },
+    {
+      "legacy": "Dynamic Skill Detection / Phase 0",
+      "target": ".agent/standards/workflow.schema.json#/$defs/conditionalRoute",
+      "disposition": "Keyword injection replaced by explicit conditions resolved by workflow-resolver.ts."
+    },
+    {
+      "legacy": "Auto-Knowledge Ingest / Phase 0.5",
+      "target": ".agent/rules/auto-knowledge-ingest.md",
+      "disposition": "Startup scanning replaced by conditional evidence-backed capture."
+    },
+    {
+      "legacy": "Problem Verification and Exit Gates",
+      "target": ".agent/workflows/references/execution-protocol.md#3-validate-fail-closed",
+      "disposition": "IDE pseudo-tokens replaced by executable checks and explicit statuses."
+    },
+    {
+      "legacy": "Rollback and Recovery",
+      "target": ".agent/workflows/references/execution-protocol.md#4-roll-back-by-ownership",
+      "disposition": "Repository-wide rollback replaced by owned snapshots and recorded process or deployment identity."
+    },
+    {
+      "legacy": "Workflow-specific phases, examples, and skill tables",
+      "target": ".agent/scripts/workflow-catalog.ts",
+      "disposition": "Consolidated into typed routes, phase objectives, and completion gates; detailed domain guidance remains in selected skills."
+    }
+  ],
+  "workflows": [
+    "api", "autopilot", "build", "chronicle", "cook", "diagnose", "fix",
+    "game", "inspect", "knowledge", "launch", "mobile", "monitor", "optimize",
+    "plan", "stage", "studio", "think", "validate"
+  ]
+}

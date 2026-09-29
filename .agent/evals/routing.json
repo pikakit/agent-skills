@@ -669,16 +669,16 @@
     {
       "id": "knowledge-compiler",
       "positive": [
-        "Use knowledge-compiler to handle this request: capture this verified lesson.",
-        "Use knowledge-compiler to handle this request: compile project knowledge.",
-        "Use knowledge-compiler to handle this request: update the knowledge index."
+        "Use knowledge-compiler to handle this request: capture verified lesson.",
+        "Use knowledge-compiler to handle this request: promote project knowledge.",
+        "Use knowledge-compiler to handle this request: compile knowledge index."
       ],
       "negative": [
-        "This request is lint knowledge health; do not route it to knowledge-compiler.",
-        "This request is author a standalone skill package; do not route it to knowledge-compiler."
+        "This request is lint knowledge; do not route it to knowledge-compiler.",
+        "This request is create a skill; do not route it to knowledge-compiler."
       ],
       "overlap": {
-        "prompt": "Coordinate capture this verified lesson with lint the knowledge base.",
+        "prompt": "Coordinate capture verified lesson with lint the knowledge base.",
         "expected_top3": [
           "knowledge-compiler",
           "knowledge-linter"
@@ -716,7 +716,7 @@
         "This request is create a reusable skill; do not route it to knowledge-linter."
       ],
       "overlap": {
-        "prompt": "Coordinate lint the knowledge base with capture this verified lesson.",
+        "prompt": "Coordinate lint the knowledge base with capture verified lesson.",
         "expected_top3": [
           "knowledge-linter",
           "knowledge-compiler"
@@ -1096,7 +1096,7 @@
         "This request is install an existing skill; do not route it to skill-generator."
       ],
       "overlap": {
-        "prompt": "Coordinate generate a reusable skill with capture this verified lesson.",
+        "prompt": "Coordinate generate a reusable skill with capture verified lesson.",
         "expected_top3": [
           "skill-generator",
           "knowledge-compiler"

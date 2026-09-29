@@ -1,26 +1,51 @@
 ---
-title: Claude Skill Metadata Standardization
-created: 2026-04-13
-updated: 2026-04-13
-tags: [yaml, frontmatter, skill-metadata, standardization, claude-skill-guide]
-related: []
+id: CON-003
+schema_version: 1.0.0
+kind: concept
+title: Skill metadata is governed by the tracked schema
+status: verified
+scope:
+  workspace: agent-skill-kit
+  components: [skills, validation]
+claim: Skill metadata must be parsed as YAML and validated against the tracked skill schema rather than inferred from historical editor conventions.
+evidence:
+  - type: repo_file
+    ref: .agent/standards/skill.schema.json
+    result: supports
+    verified_at: 2026-09-29T00:00:00Z
+  - type: repo_file
+    ref: .agent/scripts/skill-audit.ts
+    result: supports
+    verified_at: 2026-09-29T00:00:00Z
+provenance:
+  type: repository_verification
+  refs: [.agent/standards/skill.schema.json, .agent/scripts/skill-audit.ts]
 confidence: high
-signal_count: 1
+valid_when:
+  - field: workspace
+    operator: equals
+    value: agent-skill-kit
+last_verified: 2026-09-29
+review_interval_days: 180
+supersedes: []
 ---
 
-# Claude Skill Metadata Standardization
+# Skill Metadata Is Governed by the Tracked Schema
 
 ## Summary
-The Claude Skill Guide enforces a strict schema for YAML frontmatter in `SKILL.md` files. Custom fields must not be placed at the top level and should instead be nested within the `metadata:` block to maintain compatibility with PikaKit and other tools parsing the skill definition.
 
-## Key Insights
-- **Valid Top-Level Fields:** Only `name`, `description`, `license`, `compatibility`, `allowed-tools`, and `metadata` are permitted.
-- **Custom Mapping:** Project-specific fields like `category`, `triggers`, `coordinates_with`, and `success_metrics` must reside inside the `metadata:` map.
-- Enforcing structural changes across many skills (e.g., 60+ files) should be done via automation scripts (`fix-frontmatter.mjs`) rather than manual edits to ensure consistency and prevent typos.
+`SKILL.md` frontmatter is a public interface. The repository's version-controlled schema defines the accepted fields, enums, routing metadata, and review policy. Historical claims about another tool's allowable top-level keys are not authority for this repository.
 
-## Gotchas & Pitfalls
-- **Legacy Knowledge:** Older skills often contain custom fields at the root of the YAML frontmatter. These will fail formal schema validation if not refactored.
-  - **Solution:** Use an automated transformer script to parse the YAML, move non-standard fields to `metadata`, and write it back.
+## Application
 
-## Sources
-- raw/SIG-003.md — YAML Frontmatter Non-Compliance Across 62 Skills
+- Parse frontmatter with a YAML parser.
+- Validate every descriptor against `.agent/standards/skill.schema.json`.
+- Preserve public skill identity during mechanical migrations.
+- Use the existing audit and migration map to detect drift or knowledge loss.
+- Do not invent metadata fields merely because an IDE happens to ignore them.
+
+Automation is appropriate for corpus-wide migrations, but it must produce deterministic output and be followed by schema validation and routing evaluation.
+
+## Evidence
+
+The structured evidence references repository-root paths `.agent/standards/skill.schema.json` and `.agent/scripts/skill-audit.ts`; they are resolved by the knowledge verifier rather than as knowledge-internal Markdown links.

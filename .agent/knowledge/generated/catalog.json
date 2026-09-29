@@ -1,0 +1,392 @@
+{
+  "schemaVersion": "1.0.0",
+  "sourceDigest": "4001e76d4f49e4500f271f130667513fa71ab49dbbff754a4de1fa07b20ce4bc",
+  "documents": [
+    {
+      "id": "CON-002",
+      "kind": "concept",
+      "status": "verified",
+      "relativePath": "concepts/antigravity-cdp-automation.md",
+      "title": "Antigravity CDP automation authority boundary",
+      "claim": "IDE automation may identify and focus a permission prompt, but it must not grant permission unless current policy and user authority explicitly permit that exact action.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "cdp",
+          "ide-automation"
+        ],
+        "platforms": [
+          "windows"
+        ],
+        "ide": [
+          "antigravity"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "ide",
+          "operator": "equals",
+          "value": "antigravity"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "observation",
+          "ref": "user-report:INT-001",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/rules/GEMINI.md",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 90,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "f5c66f30652c91e3ad644923e8b76d8cbad2c1fe64623a93378ce2788d19b648"
+    },
+    {
+      "id": "CON-003",
+      "kind": "concept",
+      "status": "verified",
+      "relativePath": "concepts/claude-skill-metadata-standard.md",
+      "title": "Skill metadata is governed by the tracked schema",
+      "claim": "Skill metadata must be parsed as YAML and validated against the tracked skill schema rather than inferred from historical editor conventions.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "skills",
+          "validation"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "workspace",
+          "operator": "equals",
+          "value": "agent-skill-kit"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/scripts/skill-audit.ts",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/standards/skill.schema.json",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "210bf5b99790b2ac651928f665caeb43b8b252134831c3eaa3a16493588e5766"
+    },
+    {
+      "id": "CON-001",
+      "kind": "concept",
+      "status": "verified",
+      "relativePath": "concepts/import-strategy.md",
+      "title": "TypeScript import resolution follows configured resolvers",
+      "claim": "An import strategy is valid only when TypeScript and every execution or bundling resolver agree; this repository currently uses relative imports without path aliases.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "typescript-tooling"
+        ],
+        "languages": [
+          "typescript"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "language",
+          "operator": "equals",
+          "value": "typescript"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/knowledge/decisions/ADR-001-path-alias.md",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": "tsconfig.json",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "21e5ebb132aa75856316ac04c9f6d91db6432192270f9103f49d5cc997ba318c"
+    },
+    {
+      "id": "CON-004",
+      "kind": "concept",
+      "status": "verified",
+      "relativePath": "concepts/knowledge-wiki-architecture.md",
+      "title": "IDE knowledge plane lifecycle",
+      "claim": "IDE events become durable knowledge only through evidence capture, scoped candidate review, promotion gates, deterministic compilation, and budgeted retrieval.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "ide-integration",
+          "knowledge"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "component",
+          "operator": "equals",
+          "value": "knowledge"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/knowledge/_index.md",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/rules/auto-knowledge-ingest.md",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "6311fc28febaf5a11955408a5e562ebeb404f228fe4802b4c17593a91621d14b"
+    },
+    {
+      "id": "ADR-001",
+      "kind": "decision",
+      "status": "proposed",
+      "relativePath": "decisions/ADR-001-path-alias.md",
+      "title": "Introduce path aliases only with resolver parity",
+      "claim": "Path aliases may replace deep relative imports only after TypeScript, runtime, test, and bundler resolution are configured and verified together.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "typescript-tooling"
+        ],
+        "languages": [
+          "typescript"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "language",
+          "operator": "equals",
+          "value": "typescript"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": "tsconfig.json",
+          "result": "contradicts"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "9e79d2952cf2ff16f0cac5faab7b35531fdd2d036fd58f016132515f5b248df0"
+    },
+    {
+      "id": "ADR-002",
+      "kind": "decision",
+      "status": "accepted",
+      "relativePath": "decisions/ADR-002-markdown-source-of-truth.md",
+      "title": "Keep durable knowledge in reviewable Markdown",
+      "claim": "Version-controlled Markdown is the source of truth for durable knowledge, while every search index or cache is derived and disposable.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "knowledge"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "workspace",
+          "operator": "equals",
+          "value": "agent-skill-kit"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/knowledge/_index.md",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/rules/auto-knowledge-ingest.md",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "16a7ec2944e4b8c6ef46b0d2bb34f4ab331c2c8a03c4078080e289d983a13c67"
+    },
+    {
+      "id": "ADR-003",
+      "kind": "decision",
+      "status": "accepted",
+      "relativePath": "decisions/ADR-003-evidence-gated-promotion.md",
+      "title": "Replace autonomous clustering with evidence-gated promotion",
+      "claim": "Similarity and signal volume may suggest candidates, but only scoped evidence, validation, and explicit authorization may promote durable knowledge.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "knowledge",
+          "knowledge-compiler"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "component",
+          "operator": "equals",
+          "value": "knowledge"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/knowledge/_index.md",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/rules/auto-knowledge-ingest.md",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 90,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "4969a5f757c098e130c5a6c92a408cb061fa399d96372f06aa4c5e98621eb115"
+    },
+    {
+      "id": "ADR-004",
+      "kind": "decision",
+      "status": "proposed",
+      "relativePath": "decisions/ADR-004-derived-lexical-index.md",
+      "title": "Prefer a derived lexical index before SQLite FTS5",
+      "claim": "Retrieval should begin with a deterministic derived lexical index; SQLite FTS5 requires a later benchmark and implementation decision.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "knowledge",
+          "retrieval"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "component",
+          "operator": "equals",
+          "value": "retrieval"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "repo_file",
+          "ref": ".agent/knowledge/decisions/ADR-002-markdown-source-of-truth.md",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": "package.json",
+          "result": "supports"
+        }
+      ],
+      "confidence": "high",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 180,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "c18e43b7bc953eb1df74dcf1cf73740c5badff2478cf250fe759620f1533ec23"
+    },
+    {
+      "id": "GOTCHA-001",
+      "kind": "gotcha",
+      "status": "observed",
+      "relativePath": "gotchas/GOTCHA-001-cdp-prompt-targeting.md",
+      "title": "Prompt actions can collide with transcript text",
+      "claim": "Loose substring matching and document-order traversal can select transcript history instead of the active Antigravity prompt action.",
+      "scope": {
+        "workspace": [
+          "agent-skill-kit"
+        ],
+        "component": [
+          "cdp",
+          "ide-automation"
+        ],
+        "symbols": [
+          "interaction-continue-button"
+        ],
+        "platforms": [
+          "windows"
+        ],
+        "ide": [
+          "antigravity"
+        ]
+      },
+      "validWhen": [
+        {
+          "field": "ide",
+          "operator": "equals",
+          "value": "antigravity"
+        }
+      ],
+      "evidence": [
+        {
+          "type": "observation",
+          "ref": "user-report:INT-001",
+          "result": "supports"
+        }
+      ],
+      "confidence": "medium",
+      "lastVerified": "2026-09-29",
+      "reviewIntervalDays": 90,
+      "supersedes": [],
+      "related": [],
+      "contentDigest": "66159f5119a7a0cd1f8ab046c8e9071274df728efb93929324752f4813725474"
+    }
+  ]
+}

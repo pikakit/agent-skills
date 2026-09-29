@@ -33,7 +33,7 @@ function validateMarkdown(file: string, content: string): DocumentationIssue[] {
   const issues: DocumentationIssue[] = [];
   const relativeFile = file.slice(ROOT.length + 1);
   const linkPattern = /\[[^\]]*\]\(([^)\s]+)(?:\s+['"][^'"]*['"])?\)/g;
-  const scriptPattern = /\.agent\/[A-Za-z0-9_./-]+\.(?:ts|js|mjs|py|sh)/g;
+  const scriptPattern = /\.agent\/[A-Za-z0-9_./-]+\.(?:ts|js|mjs|py|sh)(?![A-Za-z0-9])/g;
   const nodeTypescriptPattern = /\bnode\s+(\.agent\/[A-Za-z0-9_./-]+\.ts)\b/g;
   const linkContent = content.replace(/```[\s\S]*?```/g, block => block.replace(/[^\r\n]/g, ' '));
 
@@ -75,7 +75,11 @@ function validateMarkdown(file: string, content: string): DocumentationIssue[] {
 }
 
 async function main(): Promise<void> {
-  const markdownFiles = await findMarkdown(ROOT);
+  const activeDocs = [
+    join(ROOT, 'docs', 'README.md'),
+    join(ROOT, 'docs', 'SKILL_DESIGN_GUIDE.md'),
+  ].filter(existsSync);
+  const markdownFiles = [...await findMarkdown(ROOT), ...activeDocs];
   const issues: DocumentationIssue[] = [];
   for (const file of markdownFiles) {
     issues.push(...validateMarkdown(file, await readFile(file, 'utf8')));

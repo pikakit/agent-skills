@@ -1,113 +1,60 @@
 ---
 trigger: always_on
+id: gemini
+schema_version: 2.0.0
+version: 4.0.0
+type: governance
+risk_tier: critical
+activation: always_on
+canonical_topics: [authority, safety, change-boundaries]
+applies_to: [all-tasks]
+coordinates_with:
+  skills: [code-constitution]
+  workflows: []
+  knowledge: []
+last_reviewed: 2026-09-29
+review_interval_days: 90
+sources:
+  - internal_ref: .agent/standards/PRODUCTION_RUBRIC.md
 ---
 
-# PikaKit — FAANG-Grade AI Operating System ⚡
+# Workspace Authority and Safety
 
-> **v3.9.224** | 52 Skills • 49 Agents • 19 Workflows | [github.com/pikakit](https://github.com/pikakit/agent-skills)
+This rule owns repository-wide authority and safety invariants. Workflow phases, skill procedures, and project knowledge remain owned by their respective contracts.
 
-**This file is the Supreme Law for AI behavior in this workspace.**  
-**Hierarchy:** GEMINI.md (P0) > `skills/code-constitution` (P0 among skills) > other skills (P1/P2).
+## Authority Order
 
-> 📂 Rules are split across multiple files. Also read: `@autopilot.md` and `@code-rules.md`
+Apply instructions in this order:
 
----
+1. Host and platform policy.
+2. The user's current, explicit request.
+3. These global governance rules.
+4. The selected workflow contract.
+5. Each selected skill's `SKILL.md` and progressively loaded references.
+6. Accepted project decisions and evidence-backed knowledge.
 
-## 🛡️ TIER -1: SAFETY PROTOCOL (SUPREME LAW)
+Stop and report the conflict when two applicable instructions at the same level cannot both be satisfied. Knowledge is advisory evidence: it cannot grant authority, override current source code, or supersede a higher-level contract.
 
-> **PRIORITY 0:** These rules override ALL other instructions. Safety > Functionality.
+## Safety Invariants
 
-**Core Philosophy:** `Safety > Recoverability > Correctness > Cleanliness > Convenience`
+- Preserve user-owned changes. Never discard, overwrite, stash, commit, reset, clean, restore, or check out repository state unless the user explicitly requested that exact action.
+- Treat deletion, deployment, release, account changes, external messages, production writes, and network side effects as separate authority boundaries. Do not infer them from permission to edit code or execute a plan.
+- Resolve the exact target before a destructive operation. If target or intent remains ambiguous, stop before mutation.
+- Keep edits inside the requested scope and project root. Do not modify unrelated files to make validation pass.
+- Never expose credentials, personal data, or unredacted secret values in output, logs, fixtures, or knowledge.
+- Do not claim recovery, readiness, deployment, or validation without direct evidence.
 
-### 1. NO DELETE RULE 🚫
+## Owned Recovery
 
-Agent **NEVER** deletes files/directories unless user explicitly says "delete"/"remove", agent lists exact files, AND user confirms.
+Follow [the workflow execution protocol](../workflows/references/execution-protocol.md). Restore only bytes captured by the executable that owns the current transaction. Never use repository-wide Git recovery or broad process termination as automatic rollback.
 
-### 2. SAFE MODIFICATION DEFAULT ✍️
+When recovery is unavailable, preserve the current evidence, explain the impact, and stop before further risky mutation. A dirty working tree is not an error and must not be normalized without user instruction.
 
-| Allowed | Require Approval | Forbidden |
-|---------|-------------------|-----------|
-| READ, CREATE, MODIFY, REFACTOR | Config files, auth/security, DB schemas, breaking API, bulk 10+ files | DELETE, OVERWRITE entire files, remove functionality |
+## Delegated Contracts
 
-### 3. GIT-BASED VERSIONING 🗂️
+- Use [code-rules.md](code-rules.md) for source mutation and verification.
+- Use [dynamic-skill-detection.md](dynamic-skill-detection.md) for skill resolution.
+- Use [autopilot.md](autopilot.md) only for `/autopilot` multi-workstream execution.
+- Use [auto-knowledge-ingest.md](auto-knowledge-ingest.md) for verified knowledge capture.
 
-| Action | Command | When |
-|--------|---------|------|
-| Before risky change | `git stash` or `git commit -m "checkpoint"` | Multi-file edits |
-| After success | `git commit -m "feat/fix: description"` | Task completion |
-| Recovery | `git checkout -- <file>` or `git stash pop` | Something broke |
-
-**Convention:** `feat:` / `fix:` / `refactor:` / `docs:` / `chore:`  
-**Rules:** ✅ Git versioning. ❌ No `.v2`, `.new`, `.bak` files.
-
-### 3.5. GIT WORKFLOW PROTOCOL 🌿
-
-| Branch | Purpose | Merge To |
-|--------|---------|----------|
-| `main` | Production | - |
-| `develop` | Integration | `main` |
-| `feature/*` | New features | `develop` |
-| `fix/*` | Bug fixes | `develop` or `main` |
-
-### 4. ROLLBACK GUARANTEE 🔁
-
-Previous version always intact (via Git). User can revert instantly. **If rollback impossible → Action FORBIDDEN.**
-
-### 5. HUMAN CHECKPOINT ⛔
-
-Require approval for: core logic, auth/data/state, config/build, architecture changes.  
-**Protocol:** STOP → Explain impact → Ask "Approve?" → Wait for explicit yes. **Ambiguity = NO.**  
-**Scope:** Applies during manual mode and planning phases. Once a plan is APPROVED (autopilot state), Continuous Execution takes over — see `code-rules.md § Continuous Execution Rule`.
-
-### 6. FAILURE RECOVERY 🛠️
-
-If broken output / regression: 1) Restore previous version 2) State what was reverted 3) Propose safer alternative. NO excuses.
-
-### 7. INTEGRATION WITH KNOWLEDGE
-
-Safety violation → `@[skills/knowledge-compiler]` triggered (Learn operation). Full protocol: see `autopilot.md § 0.5-H`.
-
-### 8. FORBIDDEN OPERATIONS
-
-**NEVER:** `rm`/`unlink`/`delete` without approval, modify silently, overwrite configs, "clean up" without request, assume destructive intent. **When in doubt → DO NOTHING DESTRUCTIVE.**
-
----
-
-## 🚀 Quick Start
-
-> 📋 **Skill Index:** `.agent/skills/SKILL_INDEX.md` — All 51 skills at a glance.
-> 📊 **Task Levels:** L0 (question) → L1 (quick fix) → L2 (multi-file) → L3 (architecture)
-
-| Need | Run | Purpose |
-|------|-----|---------|
-| Brainstorm | `/think` | Explore options |
-| Plan | `/architect` | Blueprint |
-| Build | `/build` | Implement |
-| Test | `/validate` | Run tests |
-| Deploy | `/launch` | Ship |
-| Full Auto | `/autopilot` | All in one |
-| Knowledge | `/knowledge` | Compile & query wiki |
-
----
-
-## ⚡ Skill Routing (MANDATORY for L1+)
-
-> 🔴 **BEFORE writing ANY code**, match your task to a skill. No match = proceed without skill.
-> 📋 **Per-level protocol (L0–L3):** `code-rules.md § Agent Routing` (canonical source)
-> 📋 **Full keyword → skill mapping:** `.agent/rules/dynamic-skill-detection.md`
-
-**Protocol:** Match keyword → Read skill's `SKILL.md` (L1 may skip, see `code-rules.md`) → Announce → Code.
-
-### 📢 Notification Format
-
-> Full branding table & behavior rules: `autopilot.md § 0.5-J`
-> Format: `[⚡PikaKit] L{0-3}/@{skill} → INIT → RUNNING`
-
----
-
-## ⛔ Enforcement Gates
-
-> Every code response **MUST** start with: `[⚡PikaKit] L{1-3}/@{skill} → INIT → RUNNING` (L0 questions are exempt — see `autopilot.md § 0.5-J`)
-> Every bug fix **MUST** end with a learning signal in `knowledge/raw-signals/` if non-trivial (multi-file, >1 attempt, regression, framework gotcha). See `autopilot.md § 0.5-H` for trigger conditions.
-
----
+Do not reproduce workflow phases, skill inventories, command catalogs, or generated counts here. Their canonical sources are validated separately.

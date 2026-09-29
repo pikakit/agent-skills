@@ -1,0 +1,51 @@
+---
+id: "{{ID}}"
+schema_version: 1.0.0
+kind: gotcha
+title: "{{TITLE}}"
+status: observed
+scope:
+  workspace: "{{WORKSPACE}}"
+  components: ["{{COMPONENT}}"]
+claim: "{{ATOMIC_REUSABLE_CLAIM}}"
+evidence:
+  - type: regression_test
+    ref: "{{REPOSITORY_RELATIVE_TEST_PATH}}"
+    result: supports
+provenance:
+  type: repository_verification
+  refs: ["{{REPOSITORY_RELATIVE_TEST_PATH}}"]
+confidence: medium
+valid_when:
+  - field: component
+    operator: equals
+    value: "{{COMPONENT}}"
+last_verified: "{{YYYY-MM-DD}}"
+review_interval_days: 180
+supersedes: []
+---
+
+# {{TITLE}}
+
+## Trigger
+
+Describe the reproducible condition. Do not store secrets, raw transcripts, or user-specific paths.
+
+## Failure Mode
+
+Describe the observable failure and its ownership boundary.
+
+## Verified Resolution
+
+Describe the smallest verified correction, rollback, and exit gate.
+
+## Evidence
+
+Link the regression test, accepted decision, official source, or immutable evidence record.
+
+<!--
+Historical empty registries used the prefixes GIT, IMP, LOG, NPM, SHL, STY,
+SYN, TYP, and FLOW. Select the prefix that describes the concern, but create
+an artifact only after evidence exists. Shell candidates may cover PowerShell
+versus Bash syntax, environment variables, pipelines, and error propagation.
+-->

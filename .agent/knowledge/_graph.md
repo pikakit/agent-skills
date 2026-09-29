@@ -1,32 +1,23 @@
 # Knowledge Graph
 
-> Auto-maintained by PikaKit Knowledge Compiler. Do not edit manually.
-> Last updated: —
+This human-readable manifest records explicit relationships. Generated graph data may optimize traversal but cannot create relationships absent from source Markdown.
 
----
+## Evidence and Safety
 
-## Concept Relationships
+- [GOTCHA-001](gotchas/GOTCHA-001-cdp-prompt-targeting.md) informs [Antigravity CDP automation authority boundary](concepts/antigravity-cdp-automation.md).
+- [Antigravity CDP automation authority boundary](concepts/antigravity-cdp-automation.md) defers authorization to the repository-root rule `.agent/rules/GEMINI.md`, cited as structured evidence by the concept.
 
-_No concepts yet. As the knowledge compiler processes signals and creates concept articles, their relationships will be visualized here._
+## TypeScript Architecture
 
-```mermaid
-graph LR
-    START["Your Project"] -->|"fix: commits"| SIGNALS["Raw Signals"]
-    SIGNALS -->|"auto-compile"| CONCEPTS["Concept Articles"]
-    CONCEPTS -->|"cross-link"| GRAPH["Knowledge Graph"]
-    style START fill:#10b981
-    style GRAPH fill:#6366f1
-```
+- [Import resolution](concepts/import-strategy.md) describes current repository behavior and constrains [ADR-001](decisions/ADR-001-path-alias.md).
+- [ADR-001](decisions/ADR-001-path-alias.md) remains proposed because the current compiler configuration contains no alias mapping.
 
----
+## Knowledge Architecture
 
-## How It Works
+- [IDE knowledge plane lifecycle](concepts/knowledge-wiki-architecture.md) is governed by [ADR-002](decisions/ADR-002-markdown-source-of-truth.md) and [ADR-003](decisions/ADR-003-evidence-gated-promotion.md).
+- [ADR-004](decisions/ADR-004-derived-lexical-index.md) depends on [ADR-002](decisions/ADR-002-markdown-source-of-truth.md) and cannot replace Markdown authority.
+- [Skill metadata](concepts/claude-skill-metadata-standard.md) derives its claims from the tracked skill schema and audit implementation.
 
-1. **Git Scanner** (Phase 0.5) detects `fix:` and `feat:` commits with qualifying changes
-2. Generates **raw signals** in `raw-signals/SIG-{NNN}.md`
-3. When uncompiled count > 5, **auto-compiles** related signals into concept articles
-4. Concept articles are cross-linked and visualized in this graph
+## Retrieval Boundary
 
----
-
-> ⚡ PikaKit Knowledge Compiler v3.9.224
+Only applicable, non-stale, non-superseded active artifacts enter default retrieval. `templates/`, `archive/`, `generated/`, and raw evidence are excluded unless a caller explicitly requests those layers.

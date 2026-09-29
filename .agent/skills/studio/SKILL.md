@@ -14,6 +14,9 @@ metadata:
   negative_triggers: [implement UI components, critique design theory]
   coordinates_with: [design-system, ai-artist, tailwind-kit]
   capabilities: [BM25 search, stack guidance, design recommendation]
+  entrypoints:
+    search: {script: .agent/skills/studio/scripts/search.ts, network: false}
+    validate-data: {script: .agent/skills/studio/scripts/validate_data.ts, network: false}
   platforms: [node, windows, linux, macos]
   last_reviewed: 2026-09-28
   review_interval_days: 180
@@ -34,9 +37,9 @@ Studio loads 24 strict CSV sources, ranks validated rows, and can compose a desi
 ## CLI
 
 ```bash
-npx tsx .agent/skills/studio/scripts/search.ts "fintech dashboard" --domain chart --json
-npx tsx .agent/skills/studio/scripts/search.ts "SaaS" --stack nextjs
-npx tsx .agent/skills/studio/scripts/search.ts "healthcare portal" --design-system --format markdown
+npm run studio -- "fintech dashboard" --domain chart --json
+npm run studio -- "SaaS" --stack nextjs
+npm run studio -- "healthcare portal" --design-system --format markdown
 ```
 
 Supported options remain `--domain`, `--stack`, `--max-results`, `--json`, `--design-system`, `--project-name`, `--format`, `--persist`, `--page`, and `--output-dir`.

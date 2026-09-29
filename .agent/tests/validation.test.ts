@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -11,6 +11,8 @@ import {
 } from '../scripts/utils/reporter.ts';
 import { runScript, ScriptTimeoutError } from '../scripts/utils/runner.ts';
 import { auditWorkflowContent, auditWorkflows, main as workflowAuditMain } from '../scripts/audit_workflows.ts';
+import { main as workflowResolverMain, resolveWorkflow } from '../scripts/workflow-resolver.ts';
+import { syncWorkflows } from '../scripts/sync_workflows.ts';
 import { auditSkill, main as skillAuditMain } from '../scripts/skill-audit.ts';
 import { main as checklistMain } from '../scripts/checklist.ts';
 import { main as verifyMain } from '../scripts/verify_all.ts';
@@ -125,21 +127,115 @@ test('runner timeout terminates the spawned process tree', async () => {
     await assert.rejects(access(marker));
 });
 
-test('workflow audit validates YAML fields and fails an empty directory', async () => {
-    const valid = `---\nskills:\n  - code-craft\nagents:\n  - backend\n---\nAuto-Learned Pattern\nExit Gate\nRollback\n`;
-    assert.deepEqual(auditWorkflowContent('valid.md', valid).issues, []);
-    assert.deepEqual(
-        auditWorkflowContent('invalid.md', 'skills:\nagents:\nRollback\n').issues,
-        ['Missing YAML frontmatter', 'Missing Auto-Learned Pattern check', 'Missing Exit Gates']
-    );
+test('workflow audit validates schema, skill routes, safety, and an empty directory', async () => {
+    const valid = await readFile(join(process.cwd(), '.agent', 'workflows', 'build.md'), 'utf8');
+    assert.deepEqual(auditWorkflowContent('build.md', valid).issues, []);
+    assert.match(auditWorkflowContent('invalid.md', 'skills:\nRollback\n').issues.join('\n'), /missing YAML frontmatter/);
     const malformed = `---\nskills: [\nagents: {\n---\nAuto-Learned Pattern\nExit Gate\nRollback\n`;
     assert.ok(auditWorkflowContent('malformed.md', malformed).issues.some(issue =>
-        issue.startsWith('Invalid YAML frontmatter:')
+        issue.includes('Invalid YAML frontmatter:')
     ));
+    assert.match(
+        auditWorkflowContent('build.md', valid.replace('id: code-craft', 'id: missing-skill')).issues.join('\n'),
+        /unknown skill: missing-skill/
+    );
+    assert.match(
+        auditWorkflowContent('build.md', valid.replace('scope implementation changes', 'invent application code')).issues.join('\n'),
+        /does not declare capability/
+    );
+    assert.match(
+        auditWorkflowContent('build.md', valid.replace('Never run repository-wide reset', 'Run git reset --hard HEAD')).issues.join('\n'),
+        /destructive repository reset/
+    );
+    assert.match(
+        auditWorkflowContent('build.md', valid.replace('npm run workflow:resolve', 'npx workflow:resolve')).issues.join('\n'),
+        /not offline-safe/
+    );
 
     const project = await mkdtemp(join(tmpdir(), 'pikakit-workflows-'));
     await mkdir(join(project, '.agent', 'workflows'), { recursive: true });
     assert.deepEqual(auditWorkflows(project), [{ file: '<none>', issues: ['No workflow files found'] }]);
+});
+
+test('workflow resolver selects matching conditional skills and exposes declared entrypoints', () => {
+    const result = resolveWorkflow({
+        workflow: 'build',
+        context: { has_ui: true, framework: 'nextjs', language: 'typescript' },
+        format: 'json'
+    });
+    const selected = new Map(result.selected.map(route => [route.id, route]));
+    assert.ok(selected.has('lifecycle-orchestrator'));
+    assert.ok(selected.has('studio'));
+    assert.ok(selected.has('nextjs-pro'));
+    assert.ok(selected.has('problem-checker'));
+    assert.equal(selected.get('studio')?.entrypoint?.script, '.agent/skills/studio/scripts/search.ts');
+    assert.equal(selected.get('problem-checker')?.entrypoint?.network, false);
+    assert.ok(!selected.has('react-pro'));
+    assert.ok(result.skipped.some(route => route.id === 'react-pro' && route.reason === 'condition_not_met'));
+});
+
+test('workflow artifacts are deterministic and the repository audit emits clean JSON', async () => {
+    const originalLog = console.log;
+    const originalError = console.error;
+    console.log = () => undefined;
+    console.error = () => undefined;
+    try {
+        assert.equal(syncWorkflows(true), 0);
+    } finally {
+        console.log = originalLog;
+        console.error = originalError;
+    }
+    const captured = await captureStdout(async () => workflowAuditMain([process.cwd(), '--format', 'json']));
+    assert.equal(captured.value, 0);
+    assert.equal(captured.stderr, '');
+    const report = JSON.parse(captured.stdout) as { status: string; workflows: number; issues: unknown[] };
+    assert.equal(report.status, 'passed');
+    assert.equal(report.workflows, 19);
+    assert.deepEqual(report.issues, []);
+});
+
+test('workflow resolver returns exit 2 and clean JSON for configuration errors', async () => {
+    const captured = await captureStdout(async () => workflowResolverMain([
+        'missing-workflow', '--format', 'json'
+    ]));
+    assert.equal(captured.value, 2);
+    assert.equal(captured.stderr, '');
+    const report = JSON.parse(captured.stdout) as { status: string; workflow: string; message: string };
+    assert.equal(report.status, 'error');
+    assert.equal(report.workflow, 'missing-workflow');
+    assert.match(report.message, /ENOENT/);
+});
+
+test('workflow resolver usage errors preserve clean JSON for both format syntaxes', async () => {
+    for (const formatArgs of [['--format', 'json'], ['--format=json']]) {
+        const captured = await captureStdout(async () => workflowResolverMain([
+            'build', ...formatArgs, '--unknown'
+        ]));
+        assert.equal(captured.value, 2);
+        assert.equal(captured.stderr, '');
+        const report = JSON.parse(captured.stdout) as {
+            status: string;
+            workflow: string | null;
+            message: string;
+        };
+        assert.equal(report.status, 'error');
+        assert.equal(report.workflow, 'build');
+        assert.match(report.message, /Unknown option/);
+    }
+
+    const missingWorkflow = await captureStdout(async () => workflowResolverMain([
+        '--format=json'
+    ]));
+    assert.equal(missingWorkflow.value, 2);
+    assert.equal(missingWorkflow.stderr, '');
+    const report = JSON.parse(missingWorkflow.stdout) as {
+        status: string;
+        workflow: string | null;
+        message: string;
+    };
+    assert.equal(report.status, 'error');
+    assert.equal(report.workflow, null);
+    assert.match(report.message, /workflow id is required/);
 });
 
 test('skill audit rejects malformed YAML instead of matching field names', async () => {
@@ -188,11 +284,20 @@ async function captureStdout<T>(action: () => Promise<T>): Promise<{ value: T; s
     }
 }
 
+test('workflow audit usage errors preserve clean JSON mode', async () => {
+    const captured = await captureStdout(async () => workflowAuditMain(['--format', 'json', '--unknown']));
+    assert.equal(captured.value, 2);
+    assert.equal(captured.stderr, '');
+    assert.equal((JSON.parse(captured.stdout) as { status: string }).status, 'error');
+});
+
 test('checklist JSON is a single document and records optional coverage gaps', async () => {
     const project = await mkdtemp(join(tmpdir(), 'pikakit-checklist-'));
     const requiredScripts = [
         ['.agent/scripts/audit_workflows.ts', 'if (process.argv.length !== 2) process.exitCode = 1;\n'],
+        ['.agent/scripts/audit_rules.ts', 'if (process.argv.length !== 2) process.exitCode = 1;\n'],
         ['.agent/scripts/skill-audit.ts', 'if (process.argv.length !== 2) process.exitCode = 1;\n'],
+        ['.agent/skills/knowledge-linter/scripts/audit_knowledge.ts', 'if (process.argv.length !== 2) process.exitCode = 1;\n'],
         ['.agent/skills/knowledge-compiler/scripts/secret-scanner.ts', 'if (process.argv[2] !== "--all") process.exitCode = 1;\n'],
         ['.agent/scripts/typecheck.ts', 'process.exitCode = 0;\n'],
         ['.agent/scripts/run-tests.ts', 'process.exitCode = 0;\n'],

@@ -1,80 +1,55 @@
-# Knowledge Wiki
+# PikaKit Knowledge Plane
 
-> Auto-maintained by PikaKit Knowledge Compiler. Do not edit manually.
-> Last compiled: —
-> Last git scan SHA: —
+Markdown artifacts listed under **Active Knowledge** are the durable source of truth. IDE session state is transient; evidence records are immutable; generated catalogs and indexes are disposable derivatives.
 
----
+## Active Knowledge
 
-## 📚 Concepts
+### Decisions
 
-_No concept articles yet. The knowledge compiler will auto-generate articles from your project's signals._
+- [ADR-001: Introduce path aliases only with resolver parity](decisions/ADR-001-path-alias.md) — proposed, not implemented
+- [ADR-002: Keep durable knowledge in reviewable Markdown](decisions/ADR-002-markdown-source-of-truth.md) — accepted, implemented
+- [ADR-003: Replace autonomous clustering with evidence-gated promotion](decisions/ADR-003-evidence-gated-promotion.md) — accepted, implemented
+- [ADR-004: Prefer a derived lexical index before SQLite FTS5](decisions/ADR-004-derived-lexical-index.md) — proposed, not implemented
 
----
+### Concepts
 
-## 🏛️ Decisions
+- [TypeScript import resolution follows configured resolvers](concepts/import-strategy.md)
+- [Antigravity CDP automation authority boundary](concepts/antigravity-cdp-automation.md)
+- [Skill metadata is governed by the tracked schema](concepts/claude-skill-metadata-standard.md)
+- [IDE knowledge plane lifecycle](concepts/knowledge-wiki-architecture.md)
 
-_No architecture decisions recorded yet. ADRs will be created as you make significant design choices._
+### Gotchas
 
----
+- [GOTCHA-001: Prompt actions can collide with transcript text](gotchas/GOTCHA-001-cdp-prompt-targeting.md) — observed; requires a sanitized fixture before promotion
 
-## 📥 Recent Signals (Uncompiled)
+### Signals, Playbooks, and Invariants
 
-_No signals captured yet. Signals are automatically generated from:_
-- _Git commits tagged `fix:` or `feat:` (Phase 0.5 Git Scanner)_
-- _AI self-reflection after non-trivial sessions (Post-Completion hook)_
+No active artifacts yet. Empty categories are not counted as knowledge.
 
----
+## Non-Active Content
 
-## ✅ Compiled Signals
+- `templates/` contains authoring templates and is excluded from retrieval and active inventory.
+- `archive/` is reserved for superseded source material and is excluded from default retrieval.
+- `generated/` contains deterministic derived artifacts and is never authoritative.
+- `evidence/` contains immutable evidence records; evidence is not itself an instruction.
 
-_None yet._
+## Inventory
 
----
+| Kind | Active |
+|---|---:|
+| Decisions | 4 |
+| Concepts | 4 |
+| Gotchas | 1 |
+| Signals | 0 |
+| Playbooks | 0 |
+| Invariants | 0 |
+| **Total durable artifacts** | **9** |
 
-## 🔗 Active Patterns
+## Promotion Policy
 
-### Pattern Files
-
-| File | Category | Patterns |
-|------|----------|----------|
-| `import-patterns.md` | Import resolution | IMP-* |
-| `type-patterns.md` | Type errors | TYP-* |
-| `style-patterns.md` | CSS/styling | STY-* |
-| `syntax-patterns.md` | Syntax errors | SYN-* |
-| `logic-patterns.md` | Logic bugs | LOG-* |
-| `workflow-patterns.md` | Agent workflow | FLOW-* |
-| `shell-syntax-patterns.md` | Shell/terminal | SHL-* |
-| `npm-patterns.md` | npm operations | NPM-* |
-| `git-patterns.md` | Git operations | GIT-* |
-
----
-
-## 📊 Statistics
-
-| Metric | Value |
-|--------|-------|
-| Total concept articles | 0 |
-| Total ADRs | 0 |
-| Uncompiled signals | 0 |
-| Compiled signals | 0 |
-| Total pattern files | 9 |
-| Active patterns | 0 |
-| Last compiled | — |
-| Health score | — |
-
----
-
-## ⚙️ Auto-Ingest Configuration
-
-| Setting | Value |
-|---------|-------|
-| Git scanner | Active (Phase 0.5 in all workflows) |
-| Session reflection | Active (Post-Completion hook) |
-| Quality threshold | ≥ 3 |
-| Auto-compile trigger | > 5 uncompiled signals |
-| Protocol | `.agent/rules/auto-knowledge-ingest.md` |
-
----
-
-> ⚡ PikaKit Knowledge Compiler v3.9.224
+- Capture only the smallest useful observation, with provenance and scope.
+- Secret scanning precedes every persisted evidence or knowledge write.
+- Repetition, commits, completed sessions, or model confidence never authorize promotion.
+- Accepted decisions are distinct from implemented decisions.
+- Stale, superseded, contradictory, or inapplicable artifacts are excluded from default context packs.
+- Index, graph, and retrieval artifacts must compile deterministically from Markdown.

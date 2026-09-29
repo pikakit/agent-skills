@@ -173,4 +173,7 @@ agent.cmd
 audit_refs.ps1
 audit_result.txt
 
-docs/
+# Version the active contract guides; keep historical and research material local.
+docs/*
+!docs/README.md
+!docs/SKILL_DESIGN_GUIDE.md

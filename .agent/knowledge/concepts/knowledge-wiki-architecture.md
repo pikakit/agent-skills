@@ -1,29 +1,55 @@
 ---
-title: Knowledge Wiki Architecture (Karpathy Model)
-created: 2026-04-13
-updated: 2026-04-13
-tags: [knowledge-wiki, architecture, karpathy, llm-knowledge-base]
-related: [ADR-002-memory-sqlite-separation]
+id: CON-004
+schema_version: 1.0.0
+kind: concept
+title: IDE knowledge plane lifecycle
+status: verified
+scope:
+  workspace: agent-skill-kit
+  components: [knowledge, ide-integration]
+claim: IDE events become durable knowledge only through evidence capture, scoped candidate review, promotion gates, deterministic compilation, and budgeted retrieval.
+evidence:
+  - type: repo_file
+    ref: .agent/knowledge/_index.md
+    result: supports
+    verified_at: 2026-09-29T00:00:00Z
+  - type: repo_file
+    ref: .agent/rules/auto-knowledge-ingest.md
+    result: supports
+    verified_at: 2026-09-29T00:00:00Z
+provenance:
+  type: repository_verification
+  refs: [.agent/knowledge/_index.md, .agent/rules/auto-knowledge-ingest.md]
 confidence: high
-signal_count: 1
+valid_when:
+  - field: component
+    operator: equals
+    value: knowledge
+last_verified: 2026-09-29
+review_interval_days: 180
+supersedes: []
 ---
 
-# Knowledge Wiki Architecture (Karpathy Model)
+# IDE Knowledge Plane Lifecycle
 
 ## Summary
-The PikaKit agent ecosystem implements a Markdown-based knowledge base inspired by Andrej Karpathy's LLM wiki architecture. Raw observations (signals) are ingested, then compiled by an LLM into cross-linked concept articles, providing the agent with historical context, architectural decisions, and error patterns.
 
-## Key Insights
-- The pipeline architecture (`raw/` → `knowledge-compiler` → `concepts/` → `_index.md`) is robust and achieves ~90% alignment with Karpathy's design.
-- A well-designed architecture still requires volume. The system must be actively populated with real signals from everyday coding sessions.
+The knowledge plane externalizes durable memory without pretending that a model retrains itself after a session. IDE context is transient; evidence is immutable and redacted; candidate signals are reviewable; durable Markdown is authoritative; catalogs and retrieval indexes are derived.
 
-## Gotchas & Pitfalls
-- **Stale Indexes:** Simply creating a `concepts/*.md` file isn't enough. The `_index.md` and `_graph.md` must be regenerated (reindexed) so the LLM discovers the new topics.
-  - **Solution:** The `/knowledge compile` workflow includes an automated reindexing step.
-- **`raw/` vs `raw-signals/` Ambiguity:** Avoid having multiple directories for ingest. Consolidation reduces agent confusion.
+## Lifecycle
 
-## Related
-- [[ADR-002-memory-sqlite-separation]] — Discusses the boundary between the Markdown wiki and binary runtime caches.
+1. Capture a minimal observation with provenance and scope.
+2. Redact secrets and retain an integrity digest for stored evidence.
+3. Propose a signal without granting it durable status.
+4. Verify applicability, contradiction, freshness, and authority.
+5. Promote only reusable knowledge with explicit evidence.
+6. Compile deterministic catalog, graph, and lexical artifacts.
+7. Retrieve a small context pack based on task, file, symbol, diagnostics, platform, and IDE.
 
-## Sources
-- raw/SIG-004.md — Knowledge Wiki Architecture Audit
+Session transcripts, Git commits, signal counts, or model confidence alone never trigger promotion. Generated artifacts can be rebuilt and are not the source of truth.
+
+## Related Decisions
+
+- [ADR-002: Markdown source of truth](../decisions/ADR-002-markdown-source-of-truth.md)
+- [ADR-003: Evidence-gated promotion](../decisions/ADR-003-evidence-gated-promotion.md)
+- [ADR-004: Derived lexical index](../decisions/ADR-004-derived-lexical-index.md)

@@ -38,11 +38,31 @@
           "uniqueItems": true
         },
         "capabilities": { "$ref": "#/$defs/nonEmptyStrings" },
+        "entrypoints": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["script", "network"],
+            "properties": {
+              "script": { "type": "string", "pattern": "^\\.agent/[A-Za-z0-9_./-]+\\.ts$" },
+              "network": { "type": "boolean" }
+            }
+          }
+        },
         "platforms": { "$ref": "#/$defs/nonEmptyStrings" },
         "last_reviewed": { "type": "string", "format": "date" },
         "review_interval_days": { "enum": [90, 180, 365] }
       },
       "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "executable" } }, "required": ["type"] },
+          "then": {
+            "properties": { "entrypoints": { "$ref": "#/properties/metadata/properties/entrypoints" } },
+            "required": ["entrypoints"]
+          }
+        },
         { "if": { "properties": { "risk_tier": { "const": "critical" } }, "required": ["risk_tier"] }, "then": { "properties": { "review_interval_days": { "const": 90 } } } },
         { "if": { "properties": { "risk_tier": { "const": "high" } }, "required": ["risk_tier"] }, "then": { "properties": { "review_interval_days": { "const": 180 } } } },
         { "if": { "properties": { "risk_tier": { "const": "standard" } }, "required": ["risk_tier"] }, "then": { "properties": { "review_interval_days": { "const": 365 } } } }
