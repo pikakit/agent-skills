@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| critical | process | [Secret Prefilter Gate](references/AGENTS.full.md#rule-secret-prefilter) | Run the repository secret scanner before writing raw signals, compiled concepts, patterns, indexes, or ADRs. Keep detection logic in the tested scanner rather than duplicating regex tables in document |
+| critical | process | [Secret Prefilter Gate](rules/secret-prefilter.md) | Normalize content using the scanner's supported Unicode handling. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

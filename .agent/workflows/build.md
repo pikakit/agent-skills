@@ -1,202 +1,188 @@
 ---
 id: build
 schema_version: 2.0.0
-version: 4.0.0
-description: Plan and implement an application by routing only the frontend, backend, data, and design skills that apply.
-chain: build-web-app
+version: 5.1.0
+description: Plan, design, implement, secure, and verify a full-stack web application or feature by routing only the frontend, backend, data, SEO, and browser skills that match the repository.
+tier: core
+kind: pipeline
+execution_mode: mutation
+effort_profiles: [ standard, deep ]
 risk_tier: high
 triggers:
   - build an application
   - implement this product plan
   - create a full-stack feature
+  - scaffold a new SaaS dashboard or web app
+  - build frontend and backend together
 negative_triggers:
-  - review code without changing it
-  - deploy an existing build
-platforms:
-  - windows
-  - linux
-  - macos
+  - review code without changing files
+  - deploy an existing build to production
+  - make a tiny single-file tweak only
+platforms: [ windows, linux, macos ]
 network_policy: deny_by_default
 timeout_minutes: 90
-side_effects:
-  - read
-  - write
-  - process
+side_effects: [ read, write, process ]
 skills:
   required:
-    - id: lifecycle-orchestrator
-      phases:
-        - plan
-        - implement
-      capabilities:
-        - phase orchestration
     - id: project-planner
-      phases:
-        - plan
-      capabilities:
-        - task decomposition
-    - id: smart-router
-      phases:
-        - route
-      capabilities:
-        - skill selection
+      phases: [ plan ]
+      capabilities: [ task decomposition ]
+    - id: lifecycle-orchestrator
+      phases: [ plan, implement ]
+      capabilities: [ phase orchestration ]
     - id: code-craft
-      phases:
-        - implement
-      capabilities:
-        - scope implementation changes
+      phases: [ implement ]
+      capabilities: [ scope implementation changes ]
     - id: test-architect
-      phases:
-        - verify
-      capabilities:
-        - map risks to test layers
+      phases: [ verify ]
+      capabilities: [ map risks to test layers ]
   conditional:
+    - id: smart-router
+      phases: [ route ]
+      capabilities: [ skill selection ]
+      when: [ resolver_mode=declarative_fallback, ambiguous=true ]
+    - id: context-engineering
+      phases: [ plan ]
+      capabilities: [ handoff specification ]
+      when: [ has_api=true && has_ui=true, is_monorepo=true ]
     - id: studio
-      phases:
-        - design
-      capabilities:
-        - design recommendation
-      when:
-        - has_ui=true
+      phases: [ design ]
+      capabilities: [ design recommendation ]
+      when: [ new_design=true, design_tokens_missing=true ]
       entrypoint: search
     - id: design-system
-      phases:
-        - design
-      capabilities:
-        - define accessible tokens
-      when:
-        - has_ui=true
+      phases: [ design, verify ]
+      capabilities: [ define accessible tokens ]
+      when: [ has_ui=true ]
+      entrypoint: ux-audit
     - id: react-pro
-      phases:
-        - implement
-      capabilities:
-        - design component boundaries
-      when:
-        - framework=react
+      phases: [ implement ]
+      capabilities: [ design component boundaries ]
+      when: [ framework=react ]
     - id: nextjs-pro
-      phases:
-        - implement
-      capabilities:
-        - select rendering and caching boundaries
-      when:
-        - framework=nextjs
+      phases: [ implement, verify ]
+      capabilities: [ select rendering and caching boundaries ]
+      when: [ framework=nextjs ]
+      entrypoint: nextjs-audit
     - id: tailwind-kit
-      phases:
-        - implement
-      capabilities:
-        - compose maintainable utilities
-      when:
-        - styling=tailwind
+      phases: [ implement ]
+      capabilities: [ compose maintainable utilities, configure Tailwind v4 ]
+      when: [ styling=tailwind ]
+    - id: mobile-design
+      phases: [ verify ]
+      capabilities: [ review mobile accessibility ]
+      when: [ has_mobile=true ]
+      entrypoint: mobile-audit
+      load_mode: on_failure
+    - id: seo-optimizer
+      phases: [ verify ]
+      capabilities: [ metadata review ]
+      when: [ has_seo=true ]
+      entrypoint: seo-check
+      load_mode: on_failure
     - id: api-architect
-      phases:
-        - implement
-      capabilities:
-        - contract design
-      when:
-        - has_api=true
+      phases: [ implement, verify ]
+      capabilities: [ contract design ]
+      when: [ has_api=true ]
+      entrypoint: api-audit
     - id: data-modeler
-      phases:
-        - implement
-      capabilities:
-        - data-modeling
-      when:
-        - has_database=true
+      phases: [ implement, verify ]
+      capabilities: [ data-modeling ]
+      when: [ has_database=true, has_schema=true ]
+      entrypoint: schema-validate
+    - id: cloudflare-workers
+      phases: [ implement, verify ]
+      capabilities: [ workerd-runtime ]
+      when: [ provider=cloudflare ]
+      entrypoint: wrangler-audit
     - id: nodejs-pro
-      phases:
-        - implement
-      capabilities:
-        - service-architecture
-      when:
-        - runtime=node
+      phases: [ implement ]
+      capabilities: [ service-architecture ]
+      when: [ runtime=node, runtime=bun, runtime=deno ]
     - id: python-pro
-      phases:
-        - implement
-      capabilities:
-        - service-architecture
-      when:
-        - runtime=python
+      phases: [ implement ]
+      capabilities: [ service-architecture ]
+      when: [ runtime=python ]
+    - id: ai-engineering
+      phases: [ implement ]
+      capabilities: [ llm-sdk-integration ]
+      when: [ has_ai=true ]
+    - id: google-adk-python
+      phases: [ implement ]
+      capabilities: [ ADK agent selection ]
+      when: [ framework=google-adk ]
+    - id: mcp-builder
+      phases: [ implement ]
+      capabilities: [ MCP capability design ]
+      when: [ has_mcp=true ]
+    - id: auth-patterns
+      phases: [ secure ]
+      capabilities: [ authentication-design ]
+      when: [ auth=true ]
+    - id: security-scanner
+      phases: [ secure ]
+      capabilities: [ risk-triage ]
+      when: [ has_api=true, auth=true, has_database=true ]
+      entrypoint: security-audit
+      load_mode: on_failure
+    - id: agent-browser
+      phases: [ verify ]
+      capabilities: [ interaction verification ]
+      when: [ has_ui=true ]
+    - id: typescript-expert
+      phases: [ implement, verify ]
+      capabilities: [ design sound public types ]
+      when: [ language=typescript ]
+      entrypoint: ts-hygiene
+      min_effort: deep
     - id: problem-checker
-      phases:
-        - verify
-      capabilities:
-        - diagnostic classification
-      when:
-        - language=typescript
+      phases: [ verify ]
+      capabilities: [ diagnostic classification ]
+      when: [ language=typescript ]
       entrypoint: check
-    - id: knowledge-compiler
-      phases:
-        - complete
-      capabilities:
-        - evidence capture
-        - secret prefilter
-      when:
-        - verified_lesson=true
-      entrypoint: secret-scan
-gates:
-  - scope
-  - verification
-  - completion
-last_reviewed: 2026-09-28
+      load_mode: on_failure
+gates: [ scope, security, verification, completion ]
+approval_gates:
+  - before_phase: implement
+    requires: Explicit user confirmation before destructive schema migrations, auth/security architecture changes, or adding paid external services.
+last_reviewed: 2026-12-30
+review_interval_days: 180
 ---
 
 # /build - Application Build
 
-> Generated by `.agent/scripts/sync_workflows.ts`. Edit the typed catalog, not this file.
+Deliver a full-stack feature or app from observed manifests with proportional planning, security review, and verified checks.
 
-## Purpose
+## Skill Routing (JIT)
 
-Build from an approved scope while avoiding nonexistent scaffold skills, framework assumptions, and silent validation gaps.
+Resolve via `npm run workflow:resolve -- build --auto-context` (or declarative YAML fallback in consumer repos). Read each selected skill's `SKILL.md` before its first active phase; skip unmatched conditional routes (see YAML `when:` predicates above).
 
-## Skill Routing Contract
-
-Resolve this workflow with `npm run workflow:resolve -- build` and pass only observed context values. Read every selected skill's `SKILL.md` completely before its first phase. Load referenced rules progressively. Do not invoke skipped skills.
-
-| Mode | Skill | Phases | Condition | Capability used | Entrypoint |
-|---|---|---|---|---|---|
-| required | `lifecycle-orchestrator` | plan, implement | always | phase orchestration | - |
-| required | `project-planner` | plan | always | task decomposition | - |
-| required | `smart-router` | route | always | skill selection | - |
-| required | `code-craft` | implement | always | scope implementation changes | - |
-| required | `test-architect` | verify | always | map risks to test layers | - |
-| conditional | `studio` | design | `has_ui=true` | design recommendation | `search` |
-| conditional | `design-system` | design | `has_ui=true` | define accessible tokens | - |
-| conditional | `react-pro` | implement | `framework=react` | design component boundaries | - |
-| conditional | `nextjs-pro` | implement | `framework=nextjs` | select rendering and caching boundaries | - |
-| conditional | `tailwind-kit` | implement | `styling=tailwind` | compose maintainable utilities | - |
-| conditional | `api-architect` | implement | `has_api=true` | contract design | - |
-| conditional | `data-modeler` | implement | `has_database=true` | data-modeling | - |
-| conditional | `nodejs-pro` | implement | `runtime=node` | service-architecture | - |
-| conditional | `python-pro` | implement | `runtime=python` | service-architecture | - |
-| conditional | `problem-checker` | verify | `language=typescript` | diagnostic classification | `check` |
-| conditional | `knowledge-compiler` | complete | `verified_lesson=true` | evidence capture; secret prefilter | `secret-scan` |
-
-Knowledge skills provide instructions; they are not executable commands. Run executable or hybrid skills only through the declared entrypoint shown by the resolver. A missing required skill, capability, descriptor, or entrypoint is an error.
+- **Required:** `project-planner`, `lifecycle-orchestrator`, `code-craft`, `test-architect`
+- **Conditional:** `smart-router`, `context-engineering`, `studio` [`search`], `design-system` [`ux-audit`], `react-pro`, `nextjs-pro` [`nextjs-audit`], `tailwind-kit`, `mobile-design` [`mobile-audit`, lazy], `seo-optimizer` [`seo-check`, lazy], `api-architect` [`api-audit`], `data-modeler` [`schema-validate`], `cloudflare-workers` [`wrangler-audit`], `nodejs-pro`, `python-pro`, `ai-engineering`, `google-adk-python`, `mcp-builder`, `auth-patterns`, `security-scanner` [`security-audit`, lazy], `agent-browser`, `typescript-expert` [`ts-hygiene`], `problem-checker` [`check`, lazy]
 
 ## Phases
 
-1. **route**: Detect the actual stack and select only compatible domain skills. Load `smart-router` before this phase.
-2. **plan**: Define boundaries, dependencies, ownership, and acceptance tests. Load `lifecycle-orchestrator`, `project-planner` before this phase.
-3. **design**: Create evidence-backed design guidance when a UI exists.
-4. **implement**: Apply minimal changes using selected stack skills. Load `code-craft` before this phase.
-5. **verify**: Run applicable project checks and preview readiness checks. Load `test-architect` before this phase.
-6. **complete**: Report results, skips, and remaining risk.
+1. **route**: Detect manifests (`--auto-context`, `--scope`) and resolve matching skills.
+2. **plan**: Define file boundaries, interfaces, dependencies, and acceptance tests. *(JIT load: `lifecycle-orchestrator`, `project-planner`)*
+3. **design**: Specify accessible tokens and visual hierarchy when `has_ui=true`.
+4. **implement**: Apply minimal edits with selected skills and inner-loop checks. *(JIT load: `lifecycle-orchestrator`, `code-craft`)*
+5. **secure**: Audit auth, input boundaries, and data handling when API/auth/DB change.
+6. **verify**: Run build, tests, applicable domain audits, and observed UI checks. *(JIT load: `test-architect`)*
+7. **complete**: Report evidence, checks, skips, Candidate Lessons, and residual risk.
 
-## Execution Gates
+## Approval Gates (Hard Stop)
 
-- Follow [the shared execution protocol](references/execution-protocol.md).
-- Use only installed project commands and local PikaKit entrypoints. Never download a missing checker during a run.
-- Record each check as `passed`, `failed`, `skipped`, `error`, or `timeout`.
-- Treat missing required tooling, spawn failures, timeouts, and zero executed checks as incomplete.
-- Report conditional tooling that is absent or does not match context as `skipped/not_configured`.
+- Before **implement**: Explicit user confirmation before destructive schema migrations, auth/security architecture changes, or adding paid external services.
 
-## Rollback
+## Execution & Rollback
 
-Never run repository-wide reset, clean, restore, or broad process-kill commands. Keep failed changes visible unless the owning executable created a byte-exact transaction snapshot. Roll back a deployment only by its recorded provider deployment ID.
+Follow [execution-core.md](references/execution-core.md) + [execution-orchestration.md](references/execution-orchestration.md) (index: [execution-protocol.md](references/execution-protocol.md)).
+- Mutation contract: Never run repository-wide reset, clean, or restore; use inner-loop targeted checks during iteration and outer-loop gates before completion, preserving unrelated edits.
 
 ## Completion Gate
 
-- Requested behavior is implemented.
-- Applicable checks pass.
-- Preview readiness is claimed only when observed.
+- Build, typecheck, and risk-mapped unit/integration tests pass without regressions.
+- Applicable domain audits and security checks executed with zero unresolved errors.
+- UI or preview readiness is claimed only with observed browser/DOM evidence.
 
-Return the selected skills, commands executed, changed files, evidence, skips, failures, and residual risk. Do not claim deployment, preview, accessibility, performance, or test readiness without direct evidence.
+Emit the [Evidence-Bound Execution Receipt](references/execution-core.md#evidence-bound-execution-receipt) (see [§8](references/execution-protocol.md#8-evidence-bound-execution-receipt-human--audit-ux): skills, checks, Candidate Lessons, residual risk).

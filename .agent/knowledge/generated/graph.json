@@ -47,7 +47,7 @@
       "id": "ADR-004",
       "kind": "decision",
       "path": "decisions/ADR-004-derived-lexical-index.md",
-      "status": "proposed"
+      "status": "accepted"
     },
     {
       "id": "GOTCHA-001",
@@ -60,7 +60,7 @@
     {
       "from": "ADR-004",
       "to": "ADR-002",
-      "type": "evidence"
+      "type": "links"
     },
     {
       "from": "CON-001",

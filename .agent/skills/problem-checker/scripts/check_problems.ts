@@ -5,12 +5,13 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const MAX_CYCLES = 3;
+const MAX_TEXT_DIAGNOSTICS = 25;
 
 export interface Diagnostic {
     file: string | null;
@@ -25,6 +26,7 @@ export interface TypeCheckResult {
     errors: Diagnostic[];
     warnings: Diagnostic[];
     skipped: boolean;
+    configsChecked?: string[];
 }
 
 export interface AppliedFix extends Diagnostic {
@@ -37,6 +39,8 @@ export interface ProblemCheckerResult {
     directory: string;
     cycles: number;
     status: 'CLEAN' | 'BLOCKED' | 'ERROR' | 'SKIPPED';
+    reason?: string;
+    configsChecked: string[];
     totalFixed: number;
     errors: Diagnostic[];
     warnings: Diagnostic[];
@@ -118,37 +122,223 @@ export function parseTypeScriptOutput(output: string, directory: string): Pick<T
     return { errors, warnings };
 }
 
+interface TsConfigShape {
+    files?: unknown;
+    references?: unknown;
+}
+
+function stripJsonc(input: string): string {
+    const text = input.charCodeAt(0) === 0xFEFF ? input.slice(1) : input;
+    let withoutComments = '';
+    let i = 0;
+    let inString = false;
+
+    while (i < text.length) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inString) {
+            withoutComments += ch;
+            if (ch === '\\' && i + 1 < text.length) {
+                withoutComments += next;
+                i += 2;
+                continue;
+            }
+            if (ch === '"') inString = false;
+            i += 1;
+            continue;
+        }
+
+        if (ch === '"') {
+            inString = true;
+            withoutComments += ch;
+            i += 1;
+            continue;
+        }
+
+        if (ch === '/' && next === '/') {
+            i += 2;
+            while (i < text.length && text[i] !== '\n') i += 1;
+            continue;
+        }
+
+        if (ch === '/' && next === '*') {
+            i += 2;
+            while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
+            if (i < text.length) i += 2;
+            continue;
+        }
+
+        withoutComments += ch;
+        i += 1;
+    }
+
+    // Remove trailing commas before closing '}' or ']' outside strings.
+    let cleaned = '';
+    inString = false;
+    for (let index = 0; index < withoutComments.length; index += 1) {
+        const ch = withoutComments[index];
+        if (inString) {
+            cleaned += ch;
+            if (ch === '\\' && index + 1 < withoutComments.length) {
+                cleaned += withoutComments[index + 1];
+                index += 1;
+                continue;
+            }
+            if (ch === '"') inString = false;
+            continue;
+        }
+        if (ch === '"') {
+            inString = true;
+            cleaned += ch;
+            continue;
+        }
+        if (ch === ',') {
+            let lookahead = index + 1;
+            while (lookahead < withoutComments.length && /\s/.test(withoutComments[lookahead])) {
+                lookahead += 1;
+            }
+            if (withoutComments[lookahead] === '}' || withoutComments[lookahead] === ']') {
+                continue;
+            }
+        }
+        cleaned += ch;
+    }
+
+    return cleaned;
+}
+
+function parseTsConfigSafe(configPath: string): TsConfigShape | null {
+    try {
+        const raw = fs.readFileSync(configPath, 'utf-8');
+        const parsed: unknown = JSON.parse(stripJsonc(raw));
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as TsConfigShape)
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+export function resolveTypeScriptProjects(directory: string): string[] {
+    const rootConfig = path.join(directory, 'tsconfig.json');
+    if (!fs.existsSync(rootConfig)) return [];
+
+    const visited = new Set<string>();
+    const runnable: string[] = [];
+
+    const collect = (configPath: string): void => {
+        const resolvedPath = path.resolve(configPath);
+        const key = process.platform === 'win32' ? resolvedPath.toLowerCase() : resolvedPath;
+        if (visited.has(key) || !fs.existsSync(resolvedPath)) return;
+        visited.add(key);
+
+        const cfg = parseTsConfigSafe(resolvedPath);
+        const isSolutionStyle = cfg !== null
+            && Array.isArray(cfg.files)
+            && cfg.files.length === 0
+            && Array.isArray(cfg.references)
+            && cfg.references.length > 0;
+
+        if (!isSolutionStyle) {
+            runnable.push(resolvedPath);
+            return;
+        }
+
+        const beforeCount = runnable.length;
+        for (const entry of cfg.references as unknown[]) {
+            if (!entry || typeof entry !== 'object') continue;
+            const refPath = (entry as { path?: unknown }).path;
+            if (typeof refPath !== 'string' || !refPath.trim()) continue;
+            let candidate = path.resolve(path.dirname(resolvedPath), refPath);
+            if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+                candidate = path.join(candidate, 'tsconfig.json');
+            } else if (!candidate.endsWith('.json') && fs.existsSync(`${candidate}.json`)) {
+                candidate = `${candidate}.json`;
+            }
+            if (fs.existsSync(candidate)) {
+                collect(candidate);
+            }
+        }
+
+        if (runnable.length === beforeCount) {
+            runnable.push(resolvedPath);
+        }
+    };
+
+    collect(rootConfig);
+    return runnable;
+}
+
+function diagnosticExactKey(diagnostic: Diagnostic): string {
+    const fileKey = diagnostic.file
+        ? (process.platform === 'win32' ? diagnostic.file.toLowerCase() : diagnostic.file)
+        : '<global>';
+    return `${fileKey}|${diagnostic.line}|${diagnostic.column}|${diagnostic.severity}|${diagnostic.code}|${diagnostic.message}`;
+}
+
 export async function runTypeCheck(directory: string): Promise<TypeCheckResult> {
-    if (!fs.existsSync(path.join(directory, 'tsconfig.json'))) {
-        return { errors: [], warnings: [], skipped: true };
+    const configs = resolveTypeScriptProjects(directory);
+    if (configs.length === 0) {
+        return { errors: [], warnings: [], skipped: true, configsChecked: [] };
     }
 
     let tscPath: string;
     try {
         const projectRequire = createRequire(path.join(directory, 'package.json'));
         tscPath = projectRequire.resolve('typescript/bin/tsc');
-    } catch (error: unknown) {
-        throw new Error(`Unable to resolve TypeScript compiler: ${errorMessage(error)}`);
+    } catch {
+        try {
+            const kitRequire = createRequire(import.meta.url);
+            tscPath = kitRequire.resolve('typescript/bin/tsc');
+        } catch (error: unknown) {
+            throw new Error(`Unable to resolve TypeScript compiler: ${errorMessage(error)}`);
+        }
     }
 
-    try {
-        await execFileAsync(process.execPath, [tscPath, '--noEmit', '--pretty', 'false'], {
-            cwd: directory,
-            timeout: 60_000,
-            maxBuffer: 10 * 1024 * 1024,
-            windowsHide: true,
-        });
-        return { errors: [], warnings: [], skipped: false };
-    } catch (error: unknown) {
-        const failure = error as ExecFailure;
-        const combined = `${outputText(failure.stdout)}\n${outputText(failure.stderr)}`.trim();
-        const diagnostics = parseTypeScriptOutput(combined, directory);
-        if (diagnostics.errors.length > 0 || diagnostics.warnings.length > 0) {
-            return { ...diagnostics, skipped: false };
+    const errors: Diagnostic[] = [];
+    const warnings: Diagnostic[] = [];
+    const seen = new Set<string>();
+    const configsChecked: string[] = [];
+
+    const appendUnique = (items: Diagnostic[], target: Diagnostic[]): void => {
+        for (const item of items) {
+            const key = diagnosticExactKey(item);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            target.push(item);
         }
-        const detail = combined || failure.message;
-        throw new Error(`TypeScript check failed operationally: ${detail}`);
+    };
+
+    for (const configPath of configs) {
+        const relConfig = path.relative(directory, configPath).replace(/\\/g, '/') || 'tsconfig.json';
+        configsChecked.push(relConfig);
+        try {
+            await execFileAsync(
+                process.execPath,
+                [tscPath, '--noEmit', '--pretty', 'false', '-p', configPath],
+                {
+                    cwd: directory,
+                    timeout: 60_000,
+                    maxBuffer: 10 * 1024 * 1024,
+                    windowsHide: true,
+                },
+            );
+        } catch (error: unknown) {
+            const failure = error as ExecFailure;
+            const combined = `${outputText(failure.stdout)}\n${outputText(failure.stderr)}`.trim();
+            const diagnostics = parseTypeScriptOutput(combined, directory);
+            if (diagnostics.errors.length > 0 || diagnostics.warnings.length > 0) {
+                appendUnique(diagnostics.errors, errors);
+                appendUnique(diagnostics.warnings, warnings);
+                continue;
+            }
+            const detail = combined || failure.message;
+            throw new Error(`TypeScript check failed operationally (${relConfig}): ${detail}`);
+        }
     }
+
+    return { errors, warnings, skipped: false, configsChecked };
 }
 
 function escapeRegex(value: string): string {
@@ -160,10 +350,52 @@ function hasImportedName(content: string, name: string): boolean {
     return new RegExp(`import\\s+(?:type\\s+)?(?:[^;\\n]*\\b${escaped}\\b)[^;\\n]*from\\s*['\"][^'\"]+['\"]`).test(content);
 }
 
+function insertImportStatement(content: string, statement: string): string {
+    const hasBom = content.startsWith('\uFEFF');
+    const body = hasBom ? content.slice(1) : content;
+    const newline = body.includes('\r\n') ? '\r\n' : '\n';
+    const lines = body.split(/\r?\n/);
+
+    let insertAt = 0;
+    if (lines.length > 0 && lines[0].startsWith('#!')) {
+        insertAt = 1;
+    }
+
+    const directiveRe = /^\s*(['"])(?:use client|use server|use strict)\1\s*;?\s*(?:\/\/.*|\/\*.*\*\/)?\s*$/;
+    let scan = insertAt;
+    let inBlockComment = false;
+    while (scan < lines.length) {
+        const trimmed = lines[scan].trim();
+        if (inBlockComment) {
+            if (trimmed.includes('*/')) inBlockComment = false;
+            scan += 1;
+            continue;
+        }
+        if (trimmed === '' || trimmed.startsWith('//')) {
+            scan += 1;
+            continue;
+        }
+        if (trimmed.startsWith('/*')) {
+            if (!trimmed.includes('*/')) inBlockComment = true;
+            scan += 1;
+            continue;
+        }
+        if (directiveRe.test(lines[scan])) {
+            scan += 1;
+            insertAt = scan;
+            continue;
+        }
+        break;
+    }
+
+    lines.splice(insertAt, 0, statement);
+    return `${hasBom ? '\uFEFF' : ''}${lines.join(newline)}`;
+}
+
 function addNamedReactImport(content: string, name: string): string {
     const namedReact = /import\s*{([^}]+)}\s*from\s*['"]react['"];?/;
     const match = content.match(namedReact);
-    if (!match) return `import { ${name} } from 'react';\n${content}`;
+    if (!match) return insertImportStatement(content, `import { ${name} } from 'react';`);
     const imports = match[1].split(',').map(value => value.trim()).filter(Boolean);
     if (!imports.some(value => new RegExp(`\\b${escapeRegex(name)}\\b`).test(value))) imports.push(name);
     return content.replace(namedReact, `import { ${imports.join(', ')} } from 'react';`);
@@ -197,26 +429,36 @@ export function tryFix(content: string, problem: Diagnostic, filePath: string): 
             const statement = nextImport.named
                 ? `import { ${missingName} } from '${nextImport.module}';`
                 : `import ${missingName} from '${nextImport.module}';`;
-            return { content: `${statement}\n${content}`, description: `Added '${missingName}' import from '${nextImport.module}'` };
+            return {
+                content: insertImportStatement(content, statement),
+                description: `Added '${missingName}' import from '${nextImport.module}'`,
+            };
         }
     }
 
     if (problem.message.includes("Cannot find namespace 'JSX'") && !hasImportedName(content, 'JSX')) {
         return {
-            content: `import type { JSX } from 'react';\n${content}`,
+            content: insertImportStatement(content, "import type { JSX } from 'react';"),
             description: "Imported React's JSX namespace",
         };
     }
 
     if (problem.message.includes('is declared but') && problem.message.includes('never used')) {
         const variable = problem.message.match(/'([^']+)'/)?.[1];
-        if (variable && !variable.startsWith('_')) {
-            const declaration = new RegExp(`\\b(const|let|var|function)\\s+${escapeRegex(variable)}\\b`);
-            if (declaration.test(content)) {
-                return {
-                    content: content.replace(declaration, `$1 _${variable}`),
-                    description: `Prefixed unused '${variable}' with '_'`,
-                };
+        if (variable && !variable.startsWith('_') && problem.line >= 1) {
+            const newline = content.includes('\r\n') ? '\r\n' : '\n';
+            const lines = content.split(/\r?\n/);
+            const lineIndex = problem.line - 1;
+            if (lineIndex >= 0 && lineIndex < lines.length) {
+                const targetLine = lines[lineIndex];
+                const declaration = new RegExp(`\\b(const|let|var|function)\\s+${escapeRegex(variable)}\\b`);
+                if (declaration.test(targetLine)) {
+                    lines[lineIndex] = targetLine.replace(declaration, `$1 _${variable}`);
+                    return {
+                        content: lines.join(newline),
+                        description: `Prefixed unused '${variable}' with '_'`,
+                    };
+                }
             }
         }
     }
@@ -284,7 +526,12 @@ function applyAutoFixes(problems: Diagnostic[], directory: string): FixBatch {
             const original = fs.readFileSync(file, 'utf-8');
             let content = original;
             const fileFixes: AppliedFix[] = [];
-            for (const problem of fileProblems) {
+            const orderedProblems = [...fileProblems].sort((left, right) => {
+                const leftUnused = left.message.includes('is declared but') && left.message.includes('never used') ? 0 : 1;
+                const rightUnused = right.message.includes('is declared but') && right.message.includes('never used') ? 0 : 1;
+                return leftUnused - rightUnused;
+            });
+            for (const problem of orderedProblems) {
                 const candidate = tryFix(content, problem, file);
                 if (!candidate || candidate.content === content) {
                     unfixed.push(problem);
@@ -333,6 +580,7 @@ function createResult(directory: string): ProblemCheckerResult {
         directory,
         cycles: 0,
         status: 'CLEAN',
+        configsChecked: [],
         totalFixed: 0,
         errors: [],
         warnings: [],
@@ -360,10 +608,12 @@ export async function runProblemChecker(options: ProblemCheckerOptions): Promise
         return { exitCode: 2, result };
     }
 
+    result.configsChecked = initial.configsChecked ?? [];
     result.diagnosticsBefore = { errors: initial.errors.length, warnings: initial.warnings.length };
     result.diagnosticsAfter = { ...result.diagnosticsBefore };
     if (initial.skipped) {
         result.status = 'SKIPPED';
+        result.reason = 'not_configured';
         return { exitCode: 0, result };
     }
     if (initial.errors.length === 0 && initial.warnings.length === 0) return { exitCode: 0, result };
@@ -458,27 +708,113 @@ export async function runProblemChecker(options: ProblemCheckerOptions): Promise
 }
 
 function helpText(): string {
-    return `Problem Checker v${VERSION}\n\nUsage:\n  npm run problem-check -- [directory]\n  npm run problem-check -- --fix [directory]\n  npm run problem-check -- --fix --json [directory]\n\nExit codes: 0 clean/skipped, 1 diagnostics remain, 2 checker error`;
+    return [
+        `Problem Checker v${VERSION}`,
+        '',
+        'Usage:',
+        '  npm run problem-check -- [directory] [--root <dir>] [--fix] [--json] [--format text|json]',
+        '  node --import tsx .agent/skills/problem-checker/scripts/check_problems.ts [directory] [--root <dir>] [--fix] [--format text|json]',
+        '',
+        'Exit codes: 0 clean/skipped, 1 diagnostics remain, 2 checker or usage error',
+    ].join('\n');
 }
 
-async function main(argv = process.argv.slice(2)): Promise<number> {
-    if (argv.includes('--help') || argv.includes('-h')) {
+function requestedJson(argv: string[]): boolean {
+    return argv.includes('--json')
+        || argv.includes('--format=json')
+        || argv.some((arg, index) => arg === '--format' && argv[index + 1] === 'json');
+}
+
+function emitUsageError(argv: string[], message: string): 2 {
+    if (requestedJson(argv)) {
+        const result = createResult(process.cwd());
+        result.status = 'ERROR';
+        result.error = message;
+        console.log(JSON.stringify(result, null, 2));
+    } else {
+        console.error(`ERROR: ${message}`);
+        console.error(helpText());
+    }
+    return 2;
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<0 | 1 | 2> {
+    let values: { root?: string; fix: boolean; json: boolean; format: string; help: boolean };
+    let positionals: string[];
+    try {
+        ({ values, positionals } = parseArgs({
+            args: argv,
+            allowPositionals: true,
+            options: {
+                root: { type: 'string' },
+                fix: { type: 'boolean', default: false },
+                json: { type: 'boolean', default: false },
+                format: { type: 'string', default: 'text' },
+                help: { type: 'boolean', short: 'h', default: false },
+            },
+        }) as { values: typeof values; positionals: string[] });
+    } catch (error: unknown) {
+        return emitUsageError(argv, errorMessage(error));
+    }
+
+    if (values.help) {
         console.log(helpText());
         return 0;
     }
-    const json = argv.includes('--json');
-    const directory = path.resolve(argv.find(argument => !argument.startsWith('--')) ?? process.cwd());
+
+    if (values.format !== 'text' && values.format !== 'json') {
+        return emitUsageError(argv, `Invalid --format value: ${values.format}`);
+    }
+
+    if (positionals.length > 1 || (values.root && positionals.length > 0)) {
+        return emitUsageError(argv, 'Specify at most one target directory via positional argument or --root');
+    }
+
+    const json = values.json || values.format === 'json';
+    const rawTarget = values.root ?? positionals[0] ?? process.cwd();
+    const directory = path.resolve(rawTarget);
+
+    let dirStat: fs.Stats;
+    try {
+        dirStat = fs.statSync(directory);
+    } catch {
+        return emitUsageError(argv, `Target directory does not exist: ${directory}`);
+    }
+    if (!dirStat.isDirectory()) {
+        return emitUsageError(argv, `Target path is not a directory: ${directory}`);
+    }
+
     const execution = await runProblemChecker({
         directory,
-        fix: argv.includes('--fix'),
+        fix: values.fix,
         onLog: json ? undefined : message => console.log(message),
     });
+
     if (json) {
         console.log(JSON.stringify(execution.result, null, 2));
     } else if (execution.result.status === 'CLEAN') {
         console.log(`No TypeScript diagnostics found. Fixed: ${execution.result.totalFixed}`);
     } else if (execution.result.status === 'SKIPPED') {
-        console.log('No tsconfig.json found; TypeScript check skipped.');
+        console.log('SKIPPED (not_configured): No tsconfig.json found; TypeScript check skipped.');
+    } else if (execution.result.status === 'BLOCKED') {
+        console.error(
+            `BLOCKED: ${execution.result.errors.length} error(s), ${execution.result.warnings.length} warning(s) remain`,
+        );
+        if (execution.result.rolledBack) {
+            console.error(`Changes rolled back: ${execution.result.rollbackReason}`);
+        }
+        const diagnostics = [...execution.result.errors, ...execution.result.warnings];
+        for (const diag of diagnostics.slice(0, MAX_TEXT_DIAGNOSTICS)) {
+            const location = diag.file
+                ? `${path.relative(directory, diag.file)}:${diag.line}:${diag.column}`
+                : '<global>';
+            console.error(`  ${location} ${diag.code}: ${diag.message}`);
+        }
+        if (diagnostics.length > MAX_TEXT_DIAGNOSTICS) {
+            console.error(
+                `  ... and ${diagnostics.length - MAX_TEXT_DIAGNOSTICS} more diagnostic(s); run with --format json for full report`,
+            );
+        }
     } else {
         const detail = execution.result.error ?? `${execution.result.errors.length} error(s) remain`;
         console.error(`${execution.result.status}: ${detail}`);
@@ -487,8 +823,18 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     return execution.exitCode;
 }
 
-const isMain = process.argv[1]
-    && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+function normalizeEntrypointPath(targetPath: string): string {
+    let canonical: string;
+    try {
+        canonical = fs.realpathSync(targetPath);
+    } catch {
+        canonical = path.resolve(targetPath);
+    }
+    return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const isMain = Boolean(process.argv[1])
+    && normalizeEntrypointPath(process.argv[1]!) === normalizeEntrypointPath(fileURLToPath(import.meta.url));
 if (isMain) {
     main().then(
         code => { process.exitCode = code; },

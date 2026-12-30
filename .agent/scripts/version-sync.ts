@@ -1,395 +1,464 @@
+#!/usr/bin/env node
 /**
- * Version Sync — PikaKit
- * Bumps version in package.json and syncs across all .md, registry.json, and root docs.
+ * Version Sync — PikaKit (v6.0)
+ * Safe, deterministic release version & live-stats synchronizer across package manifests,
+ * lockfiles, docs, skill @version tags, and optional companion CLI/extension repos.
+ *
+ * Defaults to DRY-RUN (never mutates disk unless `--apply` is explicit).
  *
  * Usage:
- *   npx tsx version-sync.ts          # patch bump (default)
- *   npx tsx version-sync.ts minor    # minor bump
- *   npx tsx version-sync.ts major    # major bump
- *   npx tsx version-sync.ts 4.0.0    # explicit version
+ *   node --import tsx .agent/scripts/version-sync.ts --check [--sync-cli ../add-agent-skill-kit] [--format json]
+ *   node --import tsx .agent/scripts/version-sync.ts 4.0.0                     # dry-run preview
+ *   node --import tsx .agent/scripts/version-sync.ts 4.0.0 --apply             # write + rebuild runtime/catalog
+ *   node --import tsx .agent/scripts/version-sync.ts patch --apply --sync-cli ../add-agent-skill-kit
  */
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { discoverSkillDocuments } from './utils/skill-docs.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '../../');
-const AGENT_DIR = path.join(ROOT_DIR, '.agent');
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '.turbo', 'runtime']);
 
-// 1. Determine new version
-const args = process.argv.slice(2);
-let action = 'patch';
+export interface KitStats {
+  publicSkills: number;
+  totalSkills: number;
+  workflows: number;
+  entrypoints: number;
+  rules: number;
+}
 
-for (const arg of args) {
-  if (['patch', 'minor', 'major'].includes(arg) || /^[vV]?\d+\.\d+\.\d+$/.test(arg)) {
-    action = arg;
-    break;
+export interface VersionSyncOptions {
+  root?: string;
+  target?: string;
+  apply?: boolean;
+  check?: boolean;
+  syncCli?: string;
+  rebuild?: boolean;
+  format?: 'text' | 'json';
+}
+
+export interface VersionSyncResult {
+  status: 'passed' | 'failed' | 'error';
+  mode: 'check' | 'dry_run' | 'apply';
+  current_version: string;
+  target_version: string;
+  stats: KitStats;
+  changed_files: string[];
+  rebuilt: string[];
+  applied: boolean;
+  message?: string;
+}
+
+function canonicalFsPath(targetPath: string): string {
+  let canonical: string;
+  try {
+    canonical = realpathSync(targetPath);
+  } catch {
+    canonical = resolve(targetPath);
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+function resolveTsxImport(): string {
+  try {
+    return pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+  } catch {
+    return 'tsx';
   }
 }
 
-const pkgPath = path.join(ROOT_DIR, 'package.json');
-const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8').replace(/^\uFEFF/, ''));
-const currentVersion: string = pkg.version;
-
-let newVersion = currentVersion;
-
-if (action === 'patch' || action === 'minor' || action === 'major') {
-  let [major, minor, patch] = currentVersion.split('.').map(Number);
-  if (action === 'patch') patch++;
-  else if (action === 'minor') { minor++; patch = 0; }
-  else if (action === 'major') { major++; minor = 0; patch = 0; }
-  newVersion = `${major}.${minor}.${patch}`;
-} else {
-  newVersion = action.replace(/^[vV]/, '');
+function normalizePosix(value: string): string {
+  return value.split(sep).join('/');
 }
 
-if (!/^\d+\.\d+\.\d+$/.test(newVersion)) {
-  console.error(`\n❌ Error: Invalid version (${newVersion})`);
-  process.exit(1);
+function stripBom(value: string): string {
+  return value.startsWith('\uFEFF') ? value.slice(1) : value;
 }
 
-if (newVersion === currentVersion) {
-  console.log(`\n🔄 Version is unchanged (${newVersion}). Syncing...`);
-} else {
-  console.log(`\n🚀 Bumping version: ${currentVersion} → ${newVersion}`);
-  pkg.version = newVersion;
-  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf-8');
-}
-
-// 1.5 Count actual stats from directories
-let actualSkillCount = 53;
-let actualWorkflowCount = 19;
-let actualAgentCount = 21;
-try {
-  const skillsDir = path.join(AGENT_DIR, 'skills');
-  if (fs.existsSync(skillsDir)) {
-    const skillDirs = fs.readdirSync(skillsDir)
-      .filter(f => fs.statSync(path.join(skillsDir, f)).isDirectory() && fs.existsSync(path.join(skillsDir, f, 'SKILL.md')));
-    actualSkillCount = skillDirs.length;
-    // Count agents from AGENTS.md presence
-    actualAgentCount = skillDirs
-      .filter(f => fs.existsSync(path.join(skillsDir, f, 'AGENTS.md')))
-      .length;
-  }
-  const workflowsDir = path.join(AGENT_DIR, 'workflows');
-  if (fs.existsSync(workflowsDir)) {
-    actualWorkflowCount = fs.readdirSync(workflowsDir)
-      .filter(f => f.endsWith('.md'))
-      .length;
-  }
-  console.log(`\n📊 Detected: ${actualSkillCount} Skills, ${actualAgentCount} Agents, ${actualWorkflowCount} Workflows`);
-} catch (e) {
-  console.error('Failed to count stats:', e);
-}
-
-let updatedFiles = 0;
-
-// Recursive file scanner
-function scanDirectory(dir: string, ext = '.md'): string[] {
-  let results: string[] = [];
-  if (!fs.existsSync(dir)) return results;
-  const list = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of list) {
-    if (['node_modules', '.git', 'dist', 'build', '.next', 'coverage', '.turbo'].includes(entry.name)) continue;
-    const fullPath = path.resolve(dir, entry.name);
+function scanFiles(dir: string, extensions: readonly string[]): string[] {
+  if (!existsSync(dir)) return [];
+  const results: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (IGNORED_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+    const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      results = results.concat(scanDirectory(fullPath, ext));
-    } else if (fullPath.endsWith(ext)) {
-      results.push(fullPath);
+      results.push(...scanFiles(full, extensions));
+    } else if (entry.isFile() && extensions.some(ext => entry.name.endsWith(ext))) {
+      results.push(full);
     }
   }
   return results;
 }
 
-// 2. Update all Markdown files in .agent/
-const agentMdFiles = scanDirectory(AGENT_DIR, '.md');
+export function collectKitStats(root: string): KitStats {
+  const agentDir = join(root, '.agent');
+  const skillsDir = join(agentDir, 'skills');
+  const workflowsDir = join(agentDir, 'workflows');
+  const rulesDir = join(agentDir, 'rules');
 
-for (const filePath of agentMdFiles) {
-  let content = fs.readFileSync(filePath, 'utf-8');
-  const originalContent = content;
+  let publicSkills = 0;
+  let totalSkills = 0;
+  let entrypoints = 0;
 
-  // Update YAML metadata.version (do NOT match schema_version)
-  const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (fmMatch) {
-    const fm = fmMatch[1];
-    if (/(^|\n)\s*version:\s*/.test(fm)) {
-      const newFm = fm.replace(/(^|\n)(\s*)version:\s*['"]?([0-9.]+)['"]?/g, `$1$2version: "${newVersion}"`);
-      if (fm !== newFm) {
-        content = content.replace(fm, newFm);
+  if (existsSync(skillsDir)) {
+    const descriptors = discoverSkillDocuments(skillsDir);
+    totalSkills = descriptors.length;
+    publicSkills = descriptors.filter(doc => !doc.id.includes('/')).length;
+    for (const doc of descriptors) {
+      const metadata = doc.parsed.frontmatter.metadata;
+      if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+        const eps = (metadata as Record<string, unknown>).entrypoints;
+        if (eps && typeof eps === 'object' && !Array.isArray(eps)) {
+          entrypoints += Object.keys(eps as Record<string, unknown>).length;
+        }
       }
     }
   }
 
-  // Update PikaKit vX.X.X
-  if (content.match(/PikaKit v[0-9.]+/)) {
-    content = content.replace(/PikaKit v[0-9.]+/g, `PikaKit v${newVersion}`);
-  }
+  const workflows = existsSync(workflowsDir)
+    ? readdirSync(workflowsDir, { withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith('.md')).length
+    : 0;
+  const rules = existsSync(rulesDir)
+    ? readdirSync(rulesDir, { withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith('.md')).length
+    : 0;
 
-  // Update npm-vX.X.X
-  if (content.match(/npm-v[0-9.]+/)) {
-    content = content.replace(/npm-v[0-9.]+/g, `npm-v${newVersion}`);
-  }
-
-  // Bold version patterns like **v3.9.105**
-  if (content.match(/\*\*v\d+\.\d+\.\d+\*\*/)) {
-    content = content.replace(/\*\*v\d+\.\d+\.\d+\*\*/g, `**v${newVersion}**`);
-  }
-
-  // Standalone vX.X.X
-  const majorMinor = newVersion.split('.').slice(0, 2).join('.');
-  const standalonePattern = new RegExp(`(?<![a-zA-Z0-9/:-])v${majorMinor.replace(/\./g, '\\.')}\\.\\d+(?![a-zA-Z0-9/])`, 'g');
-  content = content.replace(standalonePattern, `v${newVersion}`);
-
-  if (content !== originalContent) {
-    fs.writeFileSync(filePath, content, 'utf-8');
-    updatedFiles++;
-    console.log(`✅ Updated ${path.relative(ROOT_DIR, filePath)} to v${newVersion}`);
-  }
+  return { publicSkills, totalSkills, workflows, entrypoints, rules };
 }
 
-// 3. Update registry.json
-const registryPath = path.join(AGENT_DIR, 'skills', 'registry.json');
-if (fs.existsSync(registryPath)) {
-  const registry = JSON.parse(fs.readFileSync(registryPath, 'utf-8').replace(/^\uFEFF/, ''));
-  if (registry.version !== newVersion) {
-    registry.version = newVersion;
-    fs.writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n', 'utf-8');
-    console.log(`✅ Updated .agent/skills/registry.json to v${newVersion}`);
-    updatedFiles++;
+function resolveTargetVersion(currentVersion: string, target?: string): string {
+  if (!target) return currentVersion;
+  if (target === 'patch' || target === 'minor' || target === 'major') {
+    const parts = currentVersion.split('.').map(Number);
+    if (parts.length !== 3 || parts.some(n => !Number.isInteger(n))) {
+      throw new Error(`Invalid current package.json version: ${currentVersion}`);
+    }
+    let [major, minor, patch] = parts as [number, number, number];
+    if (target === 'patch') patch += 1;
+    else if (target === 'minor') { minor += 1; patch = 0; }
+    else { major += 1; minor = 0; patch = 0; }
+    return `${major}.${minor}.${patch}`;
   }
+  const cleaned = target.replace(/^[vV]/, '');
+  if (!SEMVER_RE.test(cleaned)) {
+    throw new Error(`Invalid target version '${target}'. Expected patch|minor|major|X.Y.Z.`);
+  }
+  return cleaned;
 }
 
-// 4. Update JSON config files in .agent/config/
-const configDir = path.join(AGENT_DIR, 'config');
-if (fs.existsSync(configDir)) {
-  const configFiles = fs.readdirSync(configDir).filter((f: string) => f.endsWith('.json'));
-  for (const file of configFiles) {
-    const filePath = path.join(configDir, file);
-    try {
-      const config = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
-      // Check nested version fields (e.g. branding.version)
-      let changed = false;
-      if (config.version && config.version !== newVersion) {
-        config.version = newVersion;
-        changed = true;
+function updateJsonVersion(filePath: string, version: string, updateRootLockEntry = false): string | null {
+  if (!existsSync(filePath)) return null;
+  const raw = readFileSync(filePath, 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  let updated = raw;
+
+  // Preserve exact formatting of package.json & package-lock.json by replacing only version fields
+  updated = updated.replace(/^(\s*"version"\s*:\s*")\d+\.\d+\.\d+(")/m, `$1${version}$2`);
+  if (updateRootLockEntry) {
+    updated = updated.replace(
+      /(""\s*:\s*\{[\s\S]*?"version"\s*:\s*")\d+\.\d+\.\d+(")/,
+      `$1${version}$2`,
+    );
+  }
+  if (eol === '\r\n' && !updated.includes('\r\n')) updated = updated.replace(/\n/g, '\r\n');
+  return updated === raw ? null : updated;
+}
+
+function updatePackageJson(filePath: string, version: string, stats: KitStats, updateStats: boolean): string | null {
+  if (!existsSync(filePath)) return null;
+  const raw = readFileSync(filePath, 'utf8');
+  let updated = raw.replace(/^(\s*"version"\s*:\s*")\d+\.\d+\.\d+(")/m, `$1${version}$2`);
+  if (updateStats) {
+    updated = updated.replace(
+      /\d+\s+public\s+\(\d+\s+total\)\s+skills,\s+\d+\s+workflows,\s+\d+\s+executable\s+entrypoints/i,
+      `${stats.publicSkills} public (${stats.totalSkills} total) skills, ${stats.workflows} workflows, ${stats.entrypoints} executable entrypoints`,
+    );
+  }
+  return updated === raw ? null : updated;
+}
+
+function updateReadme(filePath: string, version: string, stats: KitStats): string | null {
+  if (!existsSync(filePath)) return null;
+  const raw = readFileSync(filePath, 'utf8');
+  const updated = raw
+    .replace(/PikaKit v\d+\.\d+\.\d+/g, `PikaKit v${version}`)
+    .replace(/npm-v\d+\.\d+\.\d+/g, `npm-v${version}`)
+    .replace(/(\d+)_skills/g, `${stats.publicSkills}_skills`)
+    .replace(/(\d+)_workflows/g, `${stats.workflows}_workflows`)
+    .replace(
+      /\*\*PikaKit v\d+\.\d+\.\d+\*\*\s*·\s*\d+\s+Public\s+\(\d+\s+Total\)\s+Skills\s*·\s*\d+\s+Workflows\s*·\s*\d+\s+Entrypoints\s*·\s*\d+\s+Rules/,
+      `**PikaKit v${version}** · ${stats.publicSkills} Public (${stats.totalSkills} Total) Skills · ${stats.workflows} Workflows · ${stats.entrypoints} Entrypoints · ${stats.rules} Rules`,
+    );
+  return updated === raw ? null : updated;
+}
+
+function updateDocMarkdown(filePath: string, version: string, stats: KitStats): string | null {
+  if (!existsSync(filePath)) return null;
+  const raw = readFileSync(filePath, 'utf8');
+  let updated = raw
+    .replace(/PikaKit v\d+\.\d+\.\d+/g, `PikaKit v${version}`)
+    .replace(/npm-v\d+\.\d+\.\d+/g, `npm-v${version}`);
+  if (basename(filePath) === 'README.md') {
+    updated = updated.replace(
+      />\s*PikaKit v\d+\.\d+\.\d+\s*\|\s*\d+\s+public\s+\(\d+\s+total\)\s+skills\s*\|\s*\d+\s+workflows\s*\|\s*\d+\s+executable\s+entrypoints\s*\|\s*\d+\s+rules/,
+      `> PikaKit v${version} | ${stats.publicSkills} public (${stats.totalSkills} total) skills | ${stats.workflows} workflows | ${stats.entrypoints} executable entrypoints | ${stats.rules} rules`,
+    );
+  }
+  return updated === raw ? null : updated;
+}
+
+function updateAgentMarkdown(filePath: string, version: string): string | null {
+  const raw = readFileSync(filePath, 'utf8');
+  const updated = raw
+    .replace(/PikaKit v\d+\.\d+\.\d+/g, `PikaKit v${version}`)
+    .replace(/npm-v\d+\.\d+\.\d+/g, `npm-v${version}`);
+  return updated === raw ? null : updated;
+}
+
+function updateScriptVersionTag(filePath: string, version: string): string | null {
+  const raw = readFileSync(filePath, 'utf8');
+  const updated = raw.replace(/( \* @version )\d+\.\d+\.\d+/, `$1${version}`);
+  return updated === raw ? null : updated;
+}
+
+export function syncVersion(options: VersionSyncOptions = {}): VersionSyncResult {
+  const root = resolve(options.root ?? DEFAULT_ROOT);
+  const pkgPath = join(root, 'package.json');
+  if (!existsSync(pkgPath)) {
+    throw new Error(`package.json not found at ${pkgPath}`);
+  }
+  const pkg = JSON.parse(stripBom(readFileSync(pkgPath, 'utf8'))) as { version?: string };
+  if (!pkg.version || !SEMVER_RE.test(pkg.version)) {
+    throw new Error(`Invalid package.json version: ${String(pkg.version)}`);
+  }
+
+  const currentVersion = pkg.version;
+  const targetVersion = options.check ? currentVersion : resolveTargetVersion(currentVersion, options.target);
+  const stats = collectKitStats(root);
+  const mode: VersionSyncResult['mode'] = options.check ? 'check' : options.apply ? 'apply' : 'dry_run';
+
+  const pendingWrites = new Map<string, string>();
+  const stage = (filePath: string, next: string | null) => {
+    if (next !== null) pendingWrites.set(resolve(filePath), next);
+  };
+
+  // 1. Root package.json + package-lock.json
+  stage(pkgPath, updatePackageJson(pkgPath, targetVersion, stats, true));
+  stage(join(root, 'package-lock.json'), updateJsonVersion(join(root, 'package-lock.json'), targetVersion, true));
+
+  // 2. Root README.md + docs/*.md
+  stage(join(root, 'README.md'), updateReadme(join(root, 'README.md'), targetVersion, stats));
+  for (const docFile of scanFiles(join(root, 'docs'), ['.md'])) {
+    stage(docFile, updateDocMarkdown(docFile, targetVersion, stats));
+  }
+
+  // 3. Non-generated .agent/**/*.md (never overwrite contract schema versions or workflows)
+  const agentDir = join(root, '.agent');
+  const workflowsPrefix = `${resolve(agentDir, 'workflows')}${sep}`;
+  for (const mdFile of scanFiles(agentDir, ['.md'])) {
+    const base = basename(mdFile);
+    if (base === 'AGENTS.md' || base === 'AGENTS.full.md' || base === 'SKILL_INDEX.md') continue;
+    if (resolve(mdFile).startsWith(workflowsPrefix)) continue;
+    stage(mdFile, updateAgentMarkdown(mdFile, targetVersion));
+  }
+
+  // 4. @version JSDoc in .agent/skills/**/*.{ts,js}
+  let skillScriptChanged = false;
+  for (const scriptFile of scanFiles(join(agentDir, 'skills'), ['.ts', '.js'])) {
+    const next = updateScriptVersionTag(scriptFile, targetVersion);
+    if (next !== null) {
+      skillScriptChanged = true;
+      stage(scriptFile, next);
+    }
+  }
+
+  // 5. Optional companion CLI + extension sync (--sync-cli <path>)
+  if (options.syncCli) {
+    const cliRoot = resolve(options.syncCli);
+    if (!existsSync(join(cliRoot, 'package.json'))) {
+      throw new Error(`Companion CLI package.json not found at ${cliRoot}`);
+    }
+    stage(join(cliRoot, 'package.json'), updateJsonVersion(join(cliRoot, 'package.json'), targetVersion, false));
+    stage(join(cliRoot, 'package-lock.json'), updateJsonVersion(join(cliRoot, 'package-lock.json'), targetVersion, true));
+    const extRoot = join(cliRoot, 'packages', 'pikakit-extension');
+    if (existsSync(join(extRoot, 'package.json'))) {
+      stage(join(extRoot, 'package.json'), updateJsonVersion(join(extRoot, 'package.json'), targetVersion, false));
+      stage(join(extRoot, 'package-lock.json'), updateJsonVersion(join(extRoot, 'package-lock.json'), targetVersion, true));
+    }
+  }
+
+  const changedFiles = [...pendingWrites.keys()]
+    .map(filePath => {
+      const rel = relative(root, filePath);
+      return rel.startsWith('..') ? normalizePosix(filePath) : normalizePosix(rel);
+    })
+    .sort((a, b) => a.localeCompare(b));
+
+  const rebuilt: string[] = [];
+
+  if (mode === 'check') {
+    return {
+      status: changedFiles.length === 0 ? 'passed' : 'failed',
+      mode,
+      current_version: currentVersion,
+      target_version: targetVersion,
+      stats,
+      changed_files: changedFiles,
+      rebuilt,
+      applied: false,
+      ...(changedFiles.length > 0
+        ? { message: `${changedFiles.length} file(s) out of sync with v${currentVersion}` }
+        : {}),
+    };
+  }
+
+  if (mode === 'apply' && pendingWrites.size > 0) {
+    for (const [filePath, content] of pendingWrites) {
+      writeFileSync(filePath, content, 'utf8');
+    }
+
+    if (options.rebuild !== false) {
+      const tsxImport = resolveTsxImport();
+      const buildRuntimeScript = join(root, '.agent', 'scripts', 'build-runtime.ts');
+      if (skillScriptChanged && existsSync(buildRuntimeScript)) {
+        const res = spawnSync(process.execPath, ['--import', tsxImport, buildRuntimeScript], {
+          cwd: root,
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 60_000,
+        });
+        if (res.status !== 0) {
+          throw new Error(`build-runtime.ts failed after version sync: ${(res.stderr || res.stdout).trim()}`);
+        }
+        rebuilt.push('build:runtime');
       }
-      if (config.branding?.version && config.branding.version !== newVersion) {
-        config.branding.version = newVersion;
-        changed = true;
-      }
-      if (changed) {
-        fs.writeFileSync(filePath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
-        console.log(`✅ Updated .agent/config/${file} to v${newVersion}`);
-        updatedFiles++;
-      }
-    } catch { /* skip non-parseable files */ }
-  }
-}
-
-// 5. Update root docs
-const rootMdFiles = ['README.md', 'SYSTEM_PROMPT.md', 'GEMINI.md']
-  .map((f: string) => path.join(ROOT_DIR, f))
-  .concat(scanDirectory(path.join(ROOT_DIR, 'docs'), '.md'));
-
-for (const filePath of rootMdFiles) {
-  if (fs.existsSync(filePath)) {
-    let content = fs.readFileSync(filePath, 'utf-8');
-    const newContent = content
-      .replace(/PikaKit v[0-9.]+/g, `PikaKit v${newVersion}`)
-      .replace(/npm-v[0-9.]+/g, `npm-v${newVersion}`);
-    if (content !== newContent) {
-      fs.writeFileSync(filePath, newContent, 'utf-8');
-      console.log(`✅ Updated ${path.relative(ROOT_DIR, filePath)} to v${newVersion}`);
-      updatedFiles++;
-    }
-  }
-}
-
-// 6. Update pikakit root package (add-agent-skill-kit)
-const pikakitPkgPath = path.resolve(ROOT_DIR, '../add-agent-skill-kit/package.json');
-if (fs.existsSync(pikakitPkgPath)) {
-  const pikakitPkg = JSON.parse(fs.readFileSync(pikakitPkgPath, 'utf-8').replace(/^\uFEFF/, ''));
-  if (pikakitPkg.version !== newVersion) {
-    pikakitPkg.version = newVersion;
-    fs.writeFileSync(pikakitPkgPath, JSON.stringify(pikakitPkg, null, 2) + '\n', 'utf-8');
-    console.log(`✅ Updated pikakit package.json to v${newVersion}`);
-    updatedFiles++;
-  }
-}
-
-// 7. Update PikaKit Extension
-const extPkgPath = path.resolve(ROOT_DIR, '../add-agent-skill-kit/packages/pikakit-extension/package.json');
-if (fs.existsSync(extPkgPath)) {
-  const extPkg = JSON.parse(fs.readFileSync(extPkgPath, 'utf-8').replace(/^\uFEFF/, ''));
-  let extChanged = false;
-
-  // 7a. Sync version
-  if (extPkg.version !== newVersion) {
-    extPkg.version = newVersion;
-    extChanged = true;
-  }
-
-  // 7b. Sync description to include version
-  const expectedDesc = `PikaKit Engine v${newVersion} — Autonomous execution engine. Auto-compiles IDE diagnostics into persistent AI skills and project knowledge.`;
-  if (extPkg.description !== expectedDesc) {
-    extPkg.description = expectedDesc;
-    extChanged = true;
-  }
-
-  if (extChanged) {
-    fs.writeFileSync(extPkgPath, JSON.stringify(extPkg, null, 2) + '\n', 'utf-8');
-    console.log(`✅ Updated extension package.json (version + description) to v${newVersion}`);
-    updatedFiles++;
-  }
-}
-
-// 7c. Sync @version JSDoc in extension .ts source files
-const extSrcDir = path.resolve(ROOT_DIR, '../add-agent-skill-kit/packages/pikakit-extension/src');
-if (fs.existsSync(extSrcDir)) {
-  const tsFiles = fs.readdirSync(extSrcDir).filter((f: string) => f.endsWith('.ts'));
-  for (const file of tsFiles) {
-    const filePath = path.join(extSrcDir, file);
-    let content = fs.readFileSync(filePath, 'utf-8');
-    const versionTagRegex = /( \* @version )\d+\.\d+\.\d+/;
-    if (versionTagRegex.test(content)) {
-      const newContent = content.replace(versionTagRegex, `$1${newVersion}`);
-      if (content !== newContent) {
-        fs.writeFileSync(filePath, newContent, 'utf-8');
-        console.log(`✅ Updated @version in extension src/${file} to v${newVersion}`);
-        updatedFiles++;
+      const catalogScript = join(root, '.agent', 'scripts', 'generate-catalog.ts');
+      if (existsSync(catalogScript)) {
+        const res = spawnSync(process.execPath, ['--import', tsxImport, catalogScript], {
+          cwd: root,
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 60_000,
+        });
+        if (res.status !== 0) {
+          throw new Error(`generate-catalog.ts failed after version sync: ${(res.stderr || res.stdout).trim()}`);
+        }
+        rebuilt.push('catalog:generate');
       }
     }
   }
+
+  return {
+    status: 'passed',
+    mode,
+    current_version: currentVersion,
+    target_version: targetVersion,
+    stats,
+    changed_files: changedFiles,
+    rebuilt,
+    applied: mode === 'apply',
+  };
 }
 
-// 7d. Sync @version JSDoc in global.d.ts
-const globalDtsPath = path.resolve(AGENT_DIR, 'global.d.ts');
-if (fs.existsSync(globalDtsPath)) {
-  let content = fs.readFileSync(globalDtsPath, 'utf-8');
-  const versionTagRegex = /( \* @version )\d+\.\d+\.\d+/;
-  if (versionTagRegex.test(content)) {
-    const newContent = content.replace(versionTagRegex, `$1${newVersion}`);
-    if (content !== newContent) {
-      fs.writeFileSync(globalDtsPath, newContent, 'utf-8');
-      console.log(`✅ Updated @version in global.d.ts to v${newVersion}`);
-      updatedFiles++;
+function parseCliArgs(args: string[]): VersionSyncOptions {
+  const options: VersionSyncOptions = { format: 'text', rebuild: true };
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === '--apply') options.apply = true;
+    else if (arg === '--dry-run') options.apply = false;
+    else if (arg === '--check') options.check = true;
+    else if (arg === '--no-rebuild') options.rebuild = false;
+    else if (arg === '--json' || arg === '--format=json') options.format = 'json';
+    else if (arg === '--format=text') options.format = 'text';
+    else if (arg === '--format') {
+      const value = args[++i];
+      if (value !== 'text' && value !== 'json') throw new Error('--format must be text or json');
+      options.format = value;
+    } else if (arg === '--root' || arg.startsWith('--root=')) {
+      const value = arg === '--root' ? args[++i] : arg.slice('--root='.length);
+      if (!value || value.startsWith('-')) throw new Error('--root requires a directory path');
+      options.root = value;
+    } else if (arg === '--sync-cli' || arg.startsWith('--sync-cli=')) {
+      const value = arg === '--sync-cli' ? args[++i] : arg.slice('--sync-cli='.length);
+      if (!value || value.startsWith('-')) throw new Error('--sync-cli requires a companion CLI directory path');
+      options.syncCli = value;
+    } else if (arg === '--help' || arg === '-h') {
+      throw new Error('HELP');
+    } else if (arg.startsWith('-')) {
+      throw new Error(`Unknown option: ${arg}`);
+    } else if (!options.target) {
+      options.target = arg;
+    } else {
+      throw new Error(`Unexpected positional argument: ${arg}`);
     }
   }
+  if (options.check && options.apply) {
+    throw new Error('--check and --apply cannot be combined');
+  }
+  return options;
 }
 
-// 7e. Sync @version JSDoc in all .agent/skills/ scripts (.js and .ts)
-const skillsScriptsDir = path.join(AGENT_DIR, 'skills');
-if (fs.existsSync(skillsScriptsDir)) {
-  const skillScriptFiles = scanDirectory(skillsScriptsDir, '.js')
-    .concat(scanDirectory(skillsScriptsDir, '.ts'));
-  for (const filePath of skillScriptFiles) {
-    let content = fs.readFileSync(filePath, 'utf-8');
-    const versionTagRegex = /( \* @version )\d+\.\d+\.\d+/;
-    if (versionTagRegex.test(content)) {
-      const newContent = content.replace(versionTagRegex, `$1${newVersion}`);
-      if (content !== newContent) {
-        fs.writeFileSync(filePath, newContent, 'utf-8');
-        console.log(`✅ Updated @version in ${path.relative(ROOT_DIR, filePath)} to v${newVersion}`);
-        updatedFiles++;
+function requestedJson(args: string[]): boolean {
+  return args.includes('--json')
+    || args.includes('--format=json')
+    || args.some((a, idx) => a === '--format' && args[idx + 1] === 'json');
+}
+
+export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
+  const json = requestedJson(args);
+  let options: VersionSyncOptions;
+  try {
+    options = parseCliArgs(args);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg === 'HELP') {
+      console.log('Usage: version-sync.ts [patch|minor|major|X.Y.Z] [--apply | --dry-run | --check] [--sync-cli <dir>] [--no-rebuild] [--root <dir>] [--format json]');
+      return 0;
+    }
+    if (json) console.log(JSON.stringify({ status: 'error', message: msg }, null, 2));
+    else console.error(`Version sync error: ${msg}`);
+    return 2;
+  }
+
+  try {
+    const result = syncVersion(options);
+    if (options.format === 'json') {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      const s = result.stats;
+      console.log(
+        `Version sync (${result.mode}): ${result.current_version} -> ${result.target_version}`
+        + ` | ${s.publicSkills} public (${s.totalSkills} total) skills, ${s.workflows} workflows, ${s.entrypoints} entrypoints, ${s.rules} rules`,
+      );
+      if (result.changed_files.length === 0) {
+        console.log('All tracked release version markers and stats are in sync.');
+      } else {
+        const verb = result.applied ? 'Updated' : result.mode === 'check' ? 'Out of sync' : 'Would update';
+        console.log(`${verb} (${result.changed_files.length} file(s)):`);
+        for (const file of result.changed_files) console.log(`  - ${file}`);
+      }
+      if (result.rebuilt.length > 0) {
+        console.log(`Rebuilt derived artifacts: ${result.rebuilt.join(', ')}`);
       }
     }
+    return result.status === 'passed' ? 0 : 1;
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (options.format === 'json') console.log(JSON.stringify({ status: 'error', message: msg }, null, 2));
+    else console.error(`Version sync error: ${msg}`);
+    return 2;
   }
 }
 
-const extReadmePath = path.resolve(ROOT_DIR, '../add-agent-skill-kit/packages/pikakit-extension/README.md');
-if (fs.existsSync(extReadmePath)) {
-  let content = fs.readFileSync(extReadmePath, 'utf-8');
-  const newContent = content
-    .replace(/PikaKit Engine v[0-9.]+/g, `PikaKit Engine v${newVersion}`)
-    .replace(/pikakit-engine-[0-9.]+\.vsix/g, `pikakit-engine-${newVersion}.vsix`)
-    .replace(/npm-v[0-9.]+/g, `npm-v${newVersion}`);
-  
-  if (content !== newContent) {
-    fs.writeFileSync(extReadmePath, newContent, 'utf-8');
-    console.log(`✅ Updated extension README.md to v${newVersion}`);
-    updatedFiles++;
-  }
+const isMain = Boolean(
+  process.argv[1]
+  && canonicalFsPath(process.argv[1]) === canonicalFsPath(fileURLToPath(import.meta.url)),
+);
+if (isMain) {
+  process.exitCode = main();
 }
-
-// 8. Update UI stats in pikakit CLI (add-agent-skill-kit)
-const cliUiPath = path.resolve(ROOT_DIR, '../add-agent-skill-kit/bin/lib/ui.js');
-if (fs.existsSync(cliUiPath)) {
-  let content = fs.readFileSync(cliUiPath, 'utf-8');
-  // Need to escape backticks manually in replacer if it's regex or use string replace carefully
-  const statsRegex = /v\$\{version\} · \d+ Skills · \d+ Workflows · PikaKit\.com/g;
-  const newStats = `v\${version} · ${actualSkillCount} Skills · ${actualWorkflowCount} Workflows · PikaKit.com`;
-  
-  const newerContent = content.replace(statsRegex, newStats);
-  if (content !== newerContent) {
-    fs.writeFileSync(cliUiPath, newerContent, 'utf-8');
-    console.log(`✅ Updated CLI stats in ui.js to ${actualSkillCount} Skills, ${actualWorkflowCount} Workflows`);
-    updatedFiles++;
-  }
-}
-
-// 9. Update stats in READMEs and Package descriptions
-const pathsToUpdateStats = [
-  path.join(ROOT_DIR, 'README.md'),
-  path.resolve(ROOT_DIR, '../add-agent-skill-kit/README.md'),
-  path.join(ROOT_DIR, 'package.json'),
-  path.resolve(ROOT_DIR, '../add-agent-skill-kit/package.json'),
-  path.join(AGENT_DIR, 'rules', 'GEMINI.md'),
-];
-
-for (const p of pathsToUpdateStats) {
-  if (fs.existsSync(p)) {
-    let content = fs.readFileSync(p, 'utf-8');
-    let changed = false;
-    
-    // Markdown Badges: 53_skills
-    const skillBadgeRegex = /(\d+)_skills/g;
-    if (skillBadgeRegex.test(content)) {
-      content = content.replace(skillBadgeRegex, `${actualSkillCount}_skills`);
-      changed = true;
-    }
-    // Markdown Badges: 19_workflows
-    const wfBadgeRegex = /(\d+)_workflows/g;
-    if (wfBadgeRegex.test(content)) {
-      content = content.replace(wfBadgeRegex, `${actualWorkflowCount}_workflows`);
-      changed = true;
-    }
-    
-    // Markdown Text mentions: "53 battle-tested"
-    const descriptiveRegex = /(\d+) battle-tested engineering capabilities/g;
-    if (descriptiveRegex.test(content)) {
-      content = content.replace(descriptiveRegex, `${actualSkillCount} battle-tested engineering capabilities`);
-      changed = true;
-    }
-    
-    // Markdown/Other footer references: "· 53 Skills · 19 Workflows"
-    const footerRegex = /\· (\d+) Skills \· (\d+) Workflows/g;
-    if (footerRegex.test(content)) {
-      content = content.replace(footerRegex, `· ${actualSkillCount} Skills · ${actualWorkflowCount} Workflows`);
-      changed = true;
-    }
-    
-    // GEMINI.md bullet-style: "53 Skills • 21 Agents • 19 Workflows"
-    const bulletRegex = /(\d+) Skills • (\d+) Agents • (\d+) Workflows/g;
-    if (bulletRegex.test(content)) {
-      content = content.replace(bulletRegex, `${actualSkillCount} Skills • ${actualAgentCount} Agents • ${actualWorkflowCount} Workflows`);
-      changed = true;
-    }
-    
-    // Package.json description updates: "51 skills, 18 workflows"
-    const pkgDescRegex = /(\d+) skills, (\d+) workflows/gi;
-    if (pkgDescRegex.test(content)) {
-      content = content.replace(pkgDescRegex, `${actualSkillCount} skills, ${actualWorkflowCount} workflows`);
-      changed = true;
-    }
-    
-    if (changed) {
-      fs.writeFileSync(p, content, 'utf-8');
-      console.log(`✅ Updated stats in ${path.relative(ROOT_DIR, p)}`);
-      updatedFiles++;
-    }
-  }
-}
-
-console.log(`\n🎉 Sync complete! Modified ${updatedFiles} instances to v${newVersion}.`);

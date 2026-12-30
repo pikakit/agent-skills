@@ -1,13 +1,13 @@
 # Copywriting Agent Rules
 
-> Generated from 1 source rules for copywriting v3.9.224. Do not edit directly.
+> Generated from 1 source rules for copywriting v4.0.0. Do not edit directly.
 
-## Mandatory Rules
+## Reference & Stack-Specific Rules
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| standard | process | [Conversion Copywriting Quality Gate](references/AGENTS.full.md#rule-engineering-spec) | - Identify the target persona, reading context, user intent, and desired business action. |
+| standard | process | [Conversion Copywriting Quality Gate](rules/engineering-spec.md) | Enforce specific evidence-backed claims, a single primary CTA per viewport, anti-AI-slop phrasing, accessible link and heading semantics, and zero fabricated urgency or proof. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

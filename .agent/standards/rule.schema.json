@@ -7,6 +7,7 @@
   "required": ["title", "kind", "impact", "tags", "applies_to", "last_reviewed", "sources"],
   "properties": {
     "title": { "type": "string", "minLength": 4 },
+    "summary": { "type": "string", "minLength": 15, "maxLength": 220 },
     "kind": { "enum": ["code", "process", "decision", "reference"] },
     "impact": { "enum": ["critical", "high", "standard"] },
     "tags": { "$ref": "#/$defs/nonEmptyStrings" },

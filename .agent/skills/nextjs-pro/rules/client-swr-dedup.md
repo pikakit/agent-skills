@@ -1,71 +1,74 @@
 ---
-"title": "Use SWR for Automatic Deduplication"
-"kind": "code"
-"impact": "standard"
-"tags":
-  - "client"
-  - "swr"
-  - "deduplication"
-  - "data-fetching"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Deduplicate Client Fetching with SWR Instead of Raw useEffect"
+summary: "Prefer Server Components for initial reads; when client polling or live refetching is required, use SWR (or TanStack Query) instead of raw useEffect fetch calls."
+kind: code
+impact: standard
+tags:
+  - nextjs
+  - client-fetching
+  - swr
+  - deduplication
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Fetching Data Guide (Client Components)"
+    url: "https://nextjs.org/docs/app/getting-started/fetching-data"
+  - title: "SWR Getting Started Documentation"
+    url: "https://swr.vercel.app/docs/getting-started"
 ---
 
-# Use SWR for Automatic Deduplication
+# Deduplicate Client Fetching with SWR Instead of Raw useEffect
 
-## Use SWR for Automatic Deduplication
-
-SWR enables request deduplication, caching, and revalidation across component instances.
+In Next.js App Router, fetch initial page data in Server Components whenever possible. When interactive Client Components must poll, paginate dynamically, or share live data across sibling widgets, use SWR (or TanStack Query) instead of ad-hoc `useEffect` + `fetch`, which triggers duplicate requests, lacks abort/race protection, and skips cache revalidation.
 
 ## Incorrect
+
 ```tsx
-function UserList() {
-  const [users, setUsers] = useState([])
+'use client'
+import { useEffect, useState } from 'react'
+
+export function NotificationBadge() {
+  const [count, setCount] = useState(0)
+
+  // Duplicates requests per mounted instance, no race-condition guard, no revalidation
   useEffect(() => {
-    fetch('/api/users')
-      .then(r => r.json())
-      .then(setUsers)
+    fetch('/api/notifications/unread')
+      .then(res => res.json())
+      .then(data => setCount(data.count))
   }, [])
+
+  return <span>{count}</span>
 }
 ```
 
 ## Correct
+
 ```tsx
+'use client'
 import useSWR from 'swr'
 
-function UserList() {
-  const { data: users } = useSWR('/api/users', fetcher)
+const fetcher = async (url: string) => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<{ count: number }>
+}
+
+export function NotificationBadge() {
+  // Deduplicates concurrent mounts, handles focus revalidation and error states
+  const { data, error } = useSWR('/api/notifications/unread', fetcher, {
+    refreshInterval: 30_000,
+  })
+
+  if (error) return null
+  return <span>{data?.count ?? 0}</span>
 }
 ```
 
-**For immutable data:**
-
-```tsx
-import { useImmutableSWR } from '@/lib/swr'
-
-function StaticContent() {
-  const { data } = useImmutableSWR('/api/config', fetcher)
-}
-```
-
-**For mutations:**
-
-```tsx
-import { useSWRMutation } from 'swr/mutation'
-
-function UpdateButton() {
-  const { trigger } = useSWRMutation('/api/user', updateUser)
-  return <button onClick={() => trigger()}>Update</button>
-}
-```
-
-Reference: [https://swr.vercel.app](https://swr.vercel.app)
+- Seed client caches from Server Components (`fallbackData` or `<SWRConfig value={{ fallback }}>`) to avoid post-hydration client waterfalls on initial load.
+- Use `useSWRMutation` (from `swr/mutation`) or Server Actions for explicit user-triggered mutations rather than mutating inside `useEffect`.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Mount two `<NotificationBadge />` instances simultaneously in the same view and confirm DevTools Network shows only one `GET /api/notifications/unread` request per deduplication window.

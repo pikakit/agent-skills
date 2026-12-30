@@ -1,9 +1,18 @@
-import { lstat, readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 import { KnowledgeCompilerError } from './knowledge-types.ts';
 
-const SOURCE_DIRECTORIES = ['concepts', 'gotchas', 'playbooks', 'invariants'];
+const SOURCE_DIRECTORIES = [
+  'concepts',
+  'gotchas',
+  'playbooks',
+  'invariants',
+  'signals',
+  'raw-signals',
+  'decisions',
+  'adr',
+];
 
 export interface SourceDocument {
   path: string;
@@ -34,7 +43,8 @@ export function firstHeading(body: string): string {
 }
 
 function parseMarkdown(content: string, file: string): { metadata: Record<string, unknown>; body: string } {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const normalized = content.replace(/^\uFEFF/, '');
+  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!match) throw new KnowledgeCompilerError('ERR_METADATA_MISSING', `Missing frontmatter: ${file}`, 1);
   let metadata: unknown;
   try {
@@ -45,7 +55,7 @@ function parseMarkdown(content: string, file: string): { metadata: Record<string
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
     throw new KnowledgeCompilerError('ERR_METADATA_INVALID', `Frontmatter must be a mapping: ${file}`, 1);
   }
-  return { metadata: metadata as Record<string, unknown>, body: content.slice(match[0].length) };
+  return { metadata: metadata as Record<string, unknown>, body: normalized.slice(match[0].length) };
 }
 
 async function walkMarkdown(directory: string, root: string): Promise<SourceDocument[]> {
@@ -69,18 +79,7 @@ async function walkMarkdown(directory: string, root: string): Promise<SourceDocu
   return documents;
 }
 
-async function hasDirectory(root: string, name: string): Promise<boolean> {
-  try {
-    return (await lstat(join(root, name))).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
 export async function sourceDocuments(root: string): Promise<SourceDocument[]> {
-  const signalDirectory = await hasDirectory(root, 'signals') ? 'signals' : 'raw-signals';
-  const decisionDirectory = await hasDirectory(root, 'decisions') ? 'decisions' : 'adr';
-  const directories = [...SOURCE_DIRECTORIES, signalDirectory, decisionDirectory];
-  const nested = await Promise.all(directories.map(directory => walkMarkdown(join(root, directory), root)));
+  const nested = await Promise.all(SOURCE_DIRECTORIES.map(directory => walkMarkdown(join(root, directory), root)));
   return nested.flat().sort((left, right) => left.relativePath.localeCompare(right.relativePath));
 }

@@ -15,9 +15,9 @@ This human-readable manifest records explicit relationships. Generated graph dat
 ## Knowledge Architecture
 
 - [IDE knowledge plane lifecycle](concepts/knowledge-wiki-architecture.md) is governed by [ADR-002](decisions/ADR-002-markdown-source-of-truth.md) and [ADR-003](decisions/ADR-003-evidence-gated-promotion.md).
-- [ADR-004](decisions/ADR-004-derived-lexical-index.md) depends on [ADR-002](decisions/ADR-002-markdown-source-of-truth.md) and cannot replace Markdown authority.
+- [ADR-004](decisions/ADR-004-derived-lexical-index.md) (accepted, implemented) depends on [ADR-002](decisions/ADR-002-markdown-source-of-truth.md) and cannot replace Markdown authority.
 - [Skill metadata](concepts/claude-skill-metadata-standard.md) derives its claims from the tracked skill schema and audit implementation.
 
 ## Retrieval Boundary
 
-Only applicable, non-stale, non-superseded active artifacts enter default retrieval. `templates/`, `archive/`, `generated/`, and raw evidence are excluded unless a caller explicitly requests those layers.
+Only applicable, non-superseded, non-future-dated active artifacts enter default retrieval. Stale volatile claims are excluded by default, whereas stale accepted+implemented decisions and verified invariants are retained with `stale: true` (`stale_durable_retained`) and surfaced as lint warnings until re-verified. `templates/`, `archive/`, `generated/`, and raw evidence are excluded unless a caller explicitly requests those layers.

@@ -2,41 +2,36 @@
 title: "tRPC Principles"
 kind: decision
 impact: standard
-tags: [api, trpc, typescript]
+tags: [api, trpc, trpc-v11, typescript, tanstack-query, rsc]
 applies_to: [api-architect]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: PikaKit production skill rubric
-    internal_ref: ../../../standards/PRODUCTION_RUBRIC.md
+  - title: tRPC v11 TanStack React Query Setup
+    url: https://trpc.io/docs/client/tanstack-react-query/setup
 ---
 
-# tRPC Principles
+# tRPC v11 Principles
 
-> End-to-end type safety for TypeScript monorepos — zero code generation.
+> End-to-end TypeScript RPC via `@trpc/server` v11 and `@trpc/tanstack-react-query` (`queryOptions` + Next.js App Router RSC hydration).
 
----
+## Decision
 
-## When to Use
+Use tRPC v11 only when client and server share TypeScript contracts, release coordination, and a compatible trust boundary. Standardize React clients on **`@trpc/tanstack-react-query`** (`queryOptions` / `mutationOptions`) rather than legacy tRPC v10 `@trpc/next` or `@trpc/react-query` hooks. Keep domain logic and authorization independent from router types.
 
-```
-✅ Perfect fit:
-├── TypeScript on both ends
-├── Monorepo structure
-├── Internal tools / dashboards
-├── Rapid development
-└── Type safety is critical
+## Use When
 
-❌ Poor fit:
-├── Non-TypeScript clients
-├── Public API (need OpenAPI docs)
-├── Need REST conventions (caching)
-└── Multiple language backends
-```
+- Building internal apps, BFFs, or TypeScript monorepos where end-to-end type inference eliminates client SDK codegen overhead.
+- Sharing a unified release cadence with runtime schema validation (`zod` / `valibot` / `arktype`) on every procedure input.
 
-## Router Definition
+## Avoid When
+
+- Exposing public multi-language APIs or third-party webhooks (use REST + OpenAPI 3.1).
+- Serving independently versioned mobile/external clients that require strict wire-compatibility windows.
+
+### Server Router Definition (`@trpc/server` v11)
 
 ```typescript
-// server/trpc.ts — Base setup
+// server/trpc.ts
 import { initTRPC, TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
@@ -44,105 +39,102 @@ const t = initTRPC.context<Context>().create();
 
 export const router = t.router;
 export const publicProcedure = t.procedure;
-export const protectedProcedure = t.procedure.use(isAuthed);
+export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.session?.userId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+  return next({ ctx: { ...ctx, userId: ctx.session.userId } });
+});
 ```
 
 ```typescript
-// server/routers/user.ts — Router with Zod validation
+// server/routers/user.ts
 export const userRouter = router({
-  getById: publicProcedure
-    .input(z.string().uuid())
+  getById: protectedProcedure
+    .input(z.object({ id: z.string().uuid() }))
     .query(async ({ input, ctx }) => {
-      const user = await ctx.db.user.findUnique({ where: { id: input } });
+      const user = await ctx.db.user.findUnique({ where: { id: input.id } });
       if (!user) throw new TRPCError({ code: 'NOT_FOUND' });
       return user;
     }),
 
   create: protectedProcedure
-    .input(z.object({
-      name: z.string().min(1).max(100),
-      email: z.string().email(),
-      role: z.enum(['user', 'admin']).default('user'),
-    }))
-    .mutation(async ({ input, ctx }) => {
-      return ctx.db.user.create({ data: input });
-    }),
-
-  list: publicProcedure
-    .input(z.object({
-      page: z.number().int().min(1).default(1),
-      limit: z.number().int().min(1).max(100).default(20),
-    }))
-    .query(async ({ input, ctx }) => {
-      const { page, limit } = input;
-      const [data, total] = await Promise.all([
-        ctx.db.user.findMany({ skip: (page - 1) * limit, take: limit }),
-        ctx.db.user.count(),
-      ]);
-      return { data, total, totalPages: Math.ceil(total / limit) };
-    }),
+    .input(z.object({ name: z.string().min(1).max(100), email: z.string().email() }))
+    .mutation(async ({ input, ctx }) => ctx.db.user.create({ data: input })),
 });
 ```
 
-## Client Usage (React Query)
+### Client Usage (`@trpc/tanstack-react-query` v11)
 
-```typescript
-// Client — fully typed, zero codegen
-import { trpc } from '~/utils/trpc';
+tRPC v11 integrates directly with native TanStack Query v5 hooks via `.queryOptions()` and `.mutationOptions()`:
 
-function UserProfile({ id }: { id: string }) {
-  const { data: user } = trpc.user.getById.useQuery(id);
-  const createUser = trpc.user.create.useMutation();
+```tsx
+'use client';
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useTRPC } from '@/trpc/client';
 
-  // Autocomplete works across the full stack
-  return <div>{user?.name}</div>;
+export function UserProfile({ id }: { id: string }) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+
+  const { data: user } = useSuspenseQuery(trpc.user.getById.queryOptions({ id }));
+  const createUser = useMutation(
+    trpc.user.create.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: trpc.user.pathKey() }),
+    }),
+  );
+
+  return (
+    <div>
+      <h1>{user.name}</h1>
+      <button type="button" onClick={() => createUser.mutate({ name: 'Ada', email: 'ada@example.com' })}>
+        Add
+      </button>
+    </div>
+  );
 }
 ```
 
-## Integration Patterns
+### Next.js App Router RSC Prefetch & Hydration (tRPC v11)
 
-| Setup | Framework | Notes |
-|-------|-----------|-------|
-| Next.js + tRPC | `@trpc/next` | App Router + RSC support |
-| Remix + tRPC | Custom adapter | Less common |
-| Monorepo | Shared `@repo/trpc` package | Most scalable |
-| Standalone | Express adapter | `@trpc/server/adapters/express` |
+```tsx
+// app/users/[id]/page.tsx (React Server Component)
+import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
+import { getQueryClient, trpc } from '@/trpc/server'; // built with createTRPCOptionsProxy
+import { UserProfile } from './UserProfile';
 
-## Anti-Patterns
+export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const queryClient = getQueryClient();
+  void queryClient.prefetchQuery(trpc.user.getById.queryOptions({ id }));
 
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Use tRPC for public APIs | Use REST + OpenAPI for public |
-| Skip Zod validation | Always validate with `.input(z.object(...))` |
-| Put all routes in one file | Split into domain routers (`userRouter`, `postRouter`) |
-| Catch errors silently | Throw `TRPCError` with proper codes |
+  return (
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <UserProfile id={id} />
+    </HydrationBoundary>
+  );
+}
+```
 
----
+### Anti-Patterns
 
-## 🔗 Related
-
-| File | When to Read |
-|------|-------------|
-| [api-style.md](api-style.md) | REST vs GraphQL vs tRPC decision |
-| [auth.md](auth.md) | Auth middleware patterns |
-| [SKILL.md](../SKILL.md) | Full decision framework |
-
-## Decision
-
-Use tRPC only when client and server share TypeScript contracts, release coordination, and a compatible trust boundary. Keep domain logic and authorization independent from router types.
-
-## Use When
-
-Use it for internal or tightly coordinated TypeScript applications where end-to-end inference materially improves delivery and runtime validation remains explicit.
-
-## Avoid When
-
-Avoid it for public multi-language APIs, independently versioned consumers, or contracts that require standards-based external tooling.
+| Don't | Do |
+|-------|----|
+| Use legacy v10 `@trpc/next` or `trpc.*.useQuery` in new apps | Use `@trpc/tanstack-react-query` (`queryOptions` + native TanStack hooks) |
+| Expose tRPC directly as a public multi-language API | Use REST + OpenAPI 3.1 for external consumers |
+| Skip runtime input schemas because TypeScript types exist | Validate every input with Zod/Standard Schema |
+| Couple domain authorization solely to UI/router visibility | Enforce ownership and tenant checks in middleware/services |
 
 ## Trade-offs
 
-Inference reduces duplicated types but increases framework and release coupling. Runtime validation and compatibility planning remain necessary.
+End-to-end TypeScript inference removes duplicated DTOs and codegen steps, but couples client and server release lifecycles and relies on TypeScript compiler performance in large monorepos.
 
 ## Verification
 
-Test runtime input validation, authorization, error mapping, serialization, cancellation, compatibility, and behavior from a built client using the published contract.
+Test runtime input validation with malformed payloads, authorization checks (`UNAUTHORIZED`/`FORBIDDEN`), `TRPCError` mapping, RSC prefetch + hydration round-trips, and client builds against the exported `AppRouter` type.
+
+## Related
+
+| File | When to Read |
+|------|-------------|
+| [api-style.md](api-style.md) | REST vs GraphQL vs tRPC style decision |
+| [auth.md](auth.md) | Auth middleware and trust boundaries |
+| [SKILL.md](../SKILL.md) | Full API architecture decision framework |

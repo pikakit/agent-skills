@@ -3,31 +3,46 @@ id: ADR-004
 schema_version: 1.0.0
 kind: decision
 title: Prefer a derived lexical index before SQLite FTS5
-status: proposed
-implementation_status: planned
+status: accepted
+implementation_status: implemented
 scope:
   workspace: agent-skill-kit
   components: [knowledge, retrieval]
-claim: Retrieval should begin with a deterministic derived lexical index; SQLite FTS5 requires a later benchmark and implementation decision.
+claim: Retrieval uses a deterministic derived lexical index compiled from Markdown; SQLite FTS5 remains deferred until a benchmark justifies a native driver decision.
 evidence:
+  - type: repo_file
+    ref: .agent/skills/knowledge-compiler/scripts/retrieval/bm25.ts
+    result: supports
+    verified_at: 2026-12-30T00:00:00Z
+    note: Implements deterministic NFKC tokenization, lexical index construction, and BM25 scoring.
+  - type: repo_file
+    ref: .agent/skills/knowledge-compiler/scripts/retrieval/indexer.ts
+    result: supports
+    verified_at: 2026-12-30T00:00:00Z
+    note: Compiles derived catalog, graph, and lexical-index JSON artifacts deterministically from Markdown.
+  - type: repo_file
+    ref: .agent/skills/knowledge-compiler/scripts/knowledge.ts
+    result: supports
+    verified_at: 2026-12-30T00:00:00Z
+    note: Exposes compile, query, and context-pack CLI commands backed by the derived lexical index.
   - type: repo_file
     ref: package.json
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
-    note: The repository has no SQLite runtime dependency or search command.
-  - type: repo_file
-    ref: .agent/knowledge/decisions/ADR-002-markdown-source-of-truth.md
-    result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: 2026-12-30T00:00:00Z
+    note: Declares knowledge and knowledge:retrieve scripts with zero SQLite runtime dependency.
 provenance:
-  type: historical_migration
-  refs: [package.json, .agent/knowledge/decisions/ADR-002-markdown-source-of-truth.md]
+  type: accepted_decision
+  refs:
+    - .agent/skills/knowledge-compiler/scripts/retrieval/bm25.ts
+    - .agent/skills/knowledge-compiler/scripts/retrieval/indexer.ts
+    - .agent/skills/knowledge-compiler/scripts/knowledge.ts
+    - package.json
 confidence: high
 valid_when:
   - field: component
     operator: equals
     value: retrieval
-last_verified: 2026-09-29
+last_verified: 2026-12-30
 review_interval_days: 180
 supersedes: []
 ---
@@ -36,19 +51,23 @@ supersedes: []
 
 ## Context
 
-The corpus needs ranked retrieval as it grows. The former record stated that SQLite FTS5, `memory.sqlite`, `pikakit search`, `pikakit doctor`, incremental watermarks, and embedding infrastructure were partially implemented. The repository contains no evidence for those capabilities.
+The knowledge corpus needs deterministic, ranked retrieval as it grows without introducing an unnecessary native SQLite driver or opaque binary cache. Earlier historical notes claimed that SQLite FTS5, `memory.sqlite`, and local embedding infrastructure were already deployed, though no SQLite dependency exists in `package.json`.
 
-FTS5 with BM25 remains a possible scaling option. Its benefits include prefix matching, weighted fields, and efficient retrieval for a large local corpus, but those benefits do not justify an unneeded native dependency at the current scale.
+FTS5 with BM25 remains a future scaling option if corpus size or latency exceeds agreed limits, but pure TypeScript BM25 over compiled JSON keeps retrieval portable, offline-safe, and inspectable across Windows, Linux, and macOS.
 
 ## Decision
 
-This proposal starts with a deterministic lexical index compiled from Markdown. The index is derived, versioned only when required by repository policy, and rebuilt without executing arbitrary knowledge content.
+Knowledge retrieval is implemented on top of a deterministic derived lexical index (`generated/lexical-index.json`) compiled from authoritative Markdown without executing arbitrary knowledge content:
 
-SQLite FTS5 is deferred until a benchmark shows that the lexical index misses an agreed retrieval target or exceeds an agreed latency or corpus-size threshold. Any later FTS5 decision must specify driver support for Node 18, migration, rollback, and Windows behavior.
+- `.agent/skills/knowledge-compiler/scripts/retrieval/bm25.ts` performs deterministic tokenization, lexical index construction, and BM25 scoring.
+- `.agent/skills/knowledge-compiler/scripts/retrieval/indexer.ts` compiles derived `catalog.json`, `graph.json`, and `lexical-index.json` artifacts from Markdown.
+- `.agent/skills/knowledge-compiler/scripts/knowledge.ts` and `package.json` (`npm run knowledge`, `npm run knowledge:retrieve`) expose `compile`, `query`, and byte-budgeted `context` operations.
+
+SQLite FTS5 remains deferred until a benchmark proves the derived JSON lexical index misses an agreed retrieval quality, latency, or corpus-size threshold. Any future FTS5 ADR must specify Node >=20.6.0 driver support, migration, rollback, and Windows behavior.
 
 ## Consequences
 
-- No SQLite driver or embedding dependency is introduced now.
-- Retrieval behavior remains inspectable and reproducible.
-- Prefix rewriting, weighted title/tag/body fields, incremental hashes, and FTS5 tables remain candidate techniques rather than current features.
-- The accepted Markdown source-of-truth boundary remains unchanged.
+- Zero SQLite driver or embedding runtime dependency is required.
+- Compiled retrieval artifacts are deterministic, inspectable, and safely rebuildable from Markdown ([ADR-002](ADR-002-markdown-source-of-truth.md)).
+- `compile --check` and `knowledge-linter` detect drift between authoritative Markdown and `generated/lexical-index.json`.
+- SQLite FTS5 and vector embeddings remain deferred options rather than active dependencies.

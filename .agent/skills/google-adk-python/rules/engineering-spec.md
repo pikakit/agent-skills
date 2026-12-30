@@ -1,37 +1,38 @@
 ---
-title: Google ADK Release Gate
+title: Google ADK v1.x Release Gate
+summary: Gate Google ADK Python releases on pinned google-adk versions, deterministic workflow boundaries, before_tool_callback authorization, passing adk eval scores, and verified revision rollback.
 kind: process
 impact: high
-tags: [google-adk, agents, release]
+tags: [google-adk, agents, release, governance]
 applies_to: [google-adk-python]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Google Agent Development Kit documentation
+  - title: Google Agent Development Kit Documentation
     url: https://google.github.io/adk-docs/
+  - title: Google ADK Deployment Overview
+    url: https://google.github.io/adk-docs/deploy/
 ---
 
-# Google ADK Release Gate
+# Google ADK v1.x Release Gate
 
 ## Preconditions
 
-- Pin a supported Python and ADK version and verify every imported API against that version.
-- Define the agent objective, termination condition, tool permissions, and data boundary.
-- Configure credentials through the target platform's secret facility.
+- Pin Python, `google-adk`, `google-genai`, and model snapshots in `pyproject.toml` and lockfile.
+- Document `root_agent` topology, `session.state` key ownership (`temp:` / `user:` / `app:`), tool permissions, and `LoopAgent` iteration caps.
+- Provision API keys or Vertex AI IAM via platform secret management / Workload Identity.
 
 ## Procedure
 
-1. Choose the simplest agent or workflow primitive that expresses the control flow.
-2. Give each tool a typed schema, narrow responsibility, timeout, and explicit error contract.
-3. Enforce authorization in the tool implementation, not in natural-language instructions alone.
-4. Bound loops, retries, concurrency, output size, and external calls.
-5. Emit redacted traces for model calls, tool calls, delegation, latency, and failures.
-6. Test normal, invalid, denied, timeout, partial-failure, and termination paths with controlled fixtures.
-7. Deploy gradually and compare failure, latency, quality, and cost signals to the baseline.
+1. Verify workflow structure uses the simplest primitive (`LlmAgent`, `SequentialAgent`, `ParallelAgent`, or bounded `LoopAgent`) with disjoint `output_key` ownership.
+2. Verify every mutating `FunctionTool` and filtered `MCPToolset` enforces authorization and validation in `before_tool_callback` and tool code.
+3. Run deterministic `InMemoryRunner` tests covering valid, malformed, denied, timeout, and `max_iterations` paths.
+4. Run `adk eval` against versioned golden evalsets and compare tool trajectory and response scores to the production baseline.
+5. Verify production session persistence (`DatabaseSessionService` or `VertexAiSessionService`), redacted OpenTelemetry traces, and gradual traffic rollout.
 
 ## Rollback
 
-Retain the previous deployable artifact and compatible state. Disable new tools or route traffic back when error, safety, cost, or latency budgets regress.
+Revert to the prior immutable Cloud Run revision or Agent Engine version and disable faulty tools if `adk eval`, error rate, safety, latency, or token spend regresses.
 
 ## Exit Gate
 
-Pass only when official examples match the pinned API, tests cover permission and termination failures, secrets are externalized, telemetry is redacted, and rollback is exercised.
+Pass only when `InMemoryRunner` and `adk eval` checks succeed, callback authorization fails closed, secrets are externalized, traces redact sensitive fields, and rollback is verified.

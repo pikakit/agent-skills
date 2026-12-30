@@ -14,11 +14,11 @@ evidence:
   - type: repo_file
     ref: .agent/rules/GEMINI.md
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: 2026-12-30T00:00:00Z
   - type: observation
     ref: user-report:INT-001
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: 2026-12-30T00:00:00Z
     note: The report observed a transcript row being selected instead of the active prompt control.
 provenance:
   type: repository_verification
@@ -28,7 +28,7 @@ valid_when:
   - field: ide
     operator: equals
     value: antigravity
-last_verified: 2026-09-29
+last_verified: 2026-12-30
 review_interval_days: 90
 supersedes: []
 ---

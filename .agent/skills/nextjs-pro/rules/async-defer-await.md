@@ -1,95 +1,62 @@
 ---
-"title": "Defer Await Until Needed"
-"kind": "code"
-"impact": "high"
-"tags":
-  - "async"
-  - "await"
-  - "conditional"
-  - "optimization"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Defer Await Into Conditional Branches"
+summary: "Move await statements inside the branch that uses the fetched value so early returns and rejected guards skip unnecessary server work."
+kind: code
+impact: standard
+tags:
+  - nextjs
+  - async
+  - early-return
+  - performance
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Fetching Data Guide"
+    url: "https://nextjs.org/docs/app/getting-started/fetching-data"
 ---
 
-# Defer Await Until Needed
+# Defer Await Into Conditional Branches
 
-## Defer Await Until Needed
-
-Move `await` operations into the branches where they're actually used to avoid blocking code paths that don't need them.
+Fetching expensive server data before checking fast preconditions or early-exit guards wastes database connections and adds latency to paths that never consume the data. Defer `await` until the branch that actually needs the result.
 
 ## Incorrect
-```typescript
-async function handleRequest(userId: string, skipProcessing: boolean) {
-  const userData = await fetchUserData(userId)
-  
-  if (skipProcessing) {
-    // Returns immediately but still waited for userData
-    return { skipped: true }
-  }
-  
-  // Only this branch uses userData
-  return processUserData(userData)
+
+```ts
+export async function exportReport(reportId: string, format: string) {
+  // Always queries heavy rows even when format is unsupported or report is missing
+  const rows = await fetchReportRows(reportId)
+  const meta = await getReportMeta(reportId)
+
+  if (!meta) return { ok: false, error: 'Report not found' } as const
+  if (format !== 'csv' && format !== 'json') return { ok: false, error: 'Unsupported format' } as const
+
+  return { ok: true, payload: formatRows(rows, format) } as const
 }
 ```
 
 ## Correct
-```typescript
-async function handleRequest(userId: string, skipProcessing: boolean) {
-  if (skipProcessing) {
-    // Returns immediately without waiting
-    return { skipped: true }
+
+```ts
+export async function exportReport(reportId: string, format: string) {
+  // 1. Cheap synchronous validation first
+  if (format !== 'csv' && format !== 'json') {
+    return { ok: false, error: 'Unsupported format' } as const
   }
-  
-  // Fetch only when needed
-  const userData = await fetchUserData(userId)
-  return processUserData(userData)
+
+  // 2. Cheap metadata existence check before expensive row scan
+  const meta = await getReportMeta(reportId)
+  if (!meta) return { ok: false, error: 'Report not found' } as const
+
+  // 3. Heavy fetch runs only when guaranteed to be used
+  const rows = await fetchReportRows(reportId)
+  return { ok: true, payload: formatRows(rows, format) } as const
 }
 ```
 
-**Another example (early return optimization):**
-
-```typescript
-// Incorrect: always fetches permissions
-async function updateResource(resourceId: string, userId: string) {
-  const permissions = await fetchPermissions(userId)
-  const resource = await getResource(resourceId)
-  
-  if (!resource) {
-    return { error: 'Not found' }
-  }
-  
-  if (!permissions.canEdit) {
-    return { error: 'Forbidden' }
-  }
-  
-  return await updateResourceData(resource, permissions)
-}
-
-// Correct: fetches only when needed
-async function updateResource(resourceId: string, userId: string) {
-  const resource = await getResource(resourceId)
-  
-  if (!resource) {
-    return { error: 'Not found' }
-  }
-  
-  const permissions = await fetchPermissions(userId)
-  
-  if (!permissions.canEdit) {
-    return { error: 'Forbidden' }
-  }
-  
-  return await updateResourceData(resource, permissions)
-}
-```
-
-This optimization is especially valuable when the skipped branch is frequently taken, or when the deferred operation is expensive.
+- When all queries are guaranteed to run on the hot path with no early exit, parallelize them with `Promise.all()` instead of deferring sequentially.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Add unit tests for early-return branches (invalid parameters, missing record) and assert the expensive fetcher mock has call count `0`.

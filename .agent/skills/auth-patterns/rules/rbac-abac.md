@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [rbac, abac, authorization]
 applies_to: [backend, api, multi-tenant]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: NIST Role Based Access Control Project
     url: https://csrc.nist.gov/projects/role-based-access-control
@@ -215,7 +215,3 @@ Build a deny-first policy matrix covering role, ownership, tenant, resource stat
 | [jwt-deep.md](jwt-deep.md) | Role/permission claims in JWT |
 | [session.md](session.md) | Session-based permission checks |
 | [SKILL.md](../SKILL.md) | Auth strategy decision tree |
-
----
-
-⚡ PikaKit v3.9.224

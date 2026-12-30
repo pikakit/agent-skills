@@ -1,112 +1,102 @@
 ---
-"title": "Authenticate Server Actions Like API Routes"
-"kind": "code"
-"impact": "critical"
-"tags":
-  - "server"
-  - "server-actions"
-  - "authentication"
-  - "security"
-  - "authorization"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Authenticate and Authorize Inside Every Server Action"
+summary: "Verify session authentication and resource authorization before input validation in every 'use server' action, and return typed error objects instead of throwing raw Errors."
+kind: code
+impact: critical
+tags:
+  - nextjs
+  - server-actions
+  - authentication
+  - authorization
+  - security
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Authentication Guide"
+    url: "https://nextjs.org/docs/app/guides/authentication"
+  - title: "Next.js Data Security Guide"
+    url: "https://nextjs.org/docs/app/guides/data-security"
+  - title: "Next.js Mutating Data Guide"
+    url: "https://nextjs.org/docs/app/getting-started/mutating-data"
 ---
 
-# Authenticate Server Actions Like API Routes
+# Authenticate and Authorize Inside Every Server Action
 
-## Authenticate Server Actions Like API Routes
-
-**Impact: CRITICAL (prevents unauthorized access to server mutations)**
-
-Server Actions (functions with `"use server"`) are exposed as public endpoints, just like API routes. Always verify authentication and authorization **inside** each Server Action—do not rely solely on middleware, layout guards, or page-level checks, as Server Actions can be invoked directly.
-
-Next.js documentation explicitly states: "Treat Server Actions with the same security considerations as public-facing API endpoints, and verify if the user is allowed to perform a mutation."
+Every `'use server'` function compiles into a publicly reachable `POST` endpoint. Never rely on `proxy.ts`, middleware, layout guards, or hidden UI buttons to protect mutations. Authenticate first, check authorization against the target resource, validate untrusted input with a schema, and return typed `{ ok, error }` results because Next.js strips thrown `Error` messages in production.
 
 ## Incorrect
-```typescript
+
+```ts
 'use server'
 
-export async function deleteUser(userId: string) {
-  // Anyone can call this! No auth check
-  await db.user.delete({ where: { id: userId } })
-  return { success: true }
-}
-```
-
-## Correct
-```typescript
-'use server'
-
-import { verifySession } from '@/lib/auth'
-import { unauthorized } from '@/lib/errors'
-
-export async function deleteUser(userId: string) {
-  // Always check auth inside the action
-  const session = await verifySession()
-  
-  if (!session) {
-    throw unauthorized('Must be logged in')
-  }
-  
-  // Check authorization too
-  if (session.user.role !== 'admin' && session.user.id !== userId) {
-    throw unauthorized('Cannot delete other users')
-  }
-  
-  await db.user.delete({ where: { id: userId } })
-  return { success: true }
-}
-```
-
-**With input validation:**
-
-```typescript
-'use server'
-
-import { verifySession } from '@/lib/auth'
 import { z } from 'zod'
 
 const updateProfileSchema = z.object({
   userId: z.string().uuid(),
   name: z.string().min(1).max(100),
-  email: z.string().email()
 })
 
-export async function updateProfile(data: unknown) {
-  // Validate input first
-  const validated = updateProfileSchema.parse(data)
-  
-  // Then authenticate
+export async function updateProfile(rawInput: unknown) {
+  // Wrong: validates untrusted payload before authenticating, leaks work/errors to unauthenticated callers
+  const input = updateProfileSchema.parse(rawInput)
   const session = await verifySession()
   if (!session) {
+    // Wrong: thrown Error message is stripped into a generic digest in production
     throw new Error('Unauthorized')
   }
-  
-  // Then authorize
-  if (session.user.id !== validated.userId) {
-    throw new Error('Can only update own profile')
-  }
-  
-  // Finally perform the mutation
-  await db.user.update({
-    where: { id: validated.userId },
-    data: {
-      name: validated.name,
-      email: validated.email
-    }
-  })
-  
+  await db.user.update({ where: { id: input.userId }, data: { name: input.name } })
   return { success: true }
 }
 ```
 
-Reference: [https://nextjs.org/docs/app/guides/authentication](https://nextjs.org/docs/app/guides/authentication)
+## Correct
+
+```ts
+'use server'
+
+import { z } from 'zod'
+import { verifySession } from '@/lib/dal'
+
+const updateProfileSchema = z.object({
+  userId: z.string().uuid(),
+  name: z.string().trim().min(1).max(100),
+})
+
+type ActionResult =
+  | { ok: true }
+  | { ok: false; code: 'UNAUTHENTICATED' | 'FORBIDDEN' | 'INVALID_INPUT'; error: string }
+
+export async function updateProfile(rawInput: unknown): Promise<ActionResult> {
+  // 1. Authenticate BEFORE parsing untrusted input
+  const session = await verifySession()
+  if (!session) {
+    return { ok: false, code: 'UNAUTHENTICATED', error: 'Sign in to update your profile.' }
+  }
+
+  // 2. Validate untrusted input safely without throwing
+  const parsed = updateProfileSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return { ok: false, code: 'INVALID_INPUT', error: 'Invalid profile details.' }
+  }
+
+  // 3. Enforce object-level authorization from session claims
+  if (session.user.role !== 'admin' && session.user.id !== parsed.data.userId) {
+    return { ok: false, code: 'FORBIDDEN', error: 'You cannot modify another user profile.' }
+  }
+
+  await db.user.update({
+    where: { id: parsed.data.userId },
+    data: { name: parsed.data.name },
+  })
+  return { ok: true }
+}
+```
+
+- Derive actor identity (`session.user.id`, `session.tenantId`) from the verified server session rather than trusting client-supplied IDs.
+- Reserve `throw` for unexpected server faults handled by `error.tsx`; return structured discriminated unions for expected auth, permission, and validation failures.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Write integration tests calling the Server Action directly with: (1) no session + malformed input (must return `UNAUTHENTICATED` without running validation or DB writes), (2) a non-owner session (must return `FORBIDDEN`), and (3) valid owner input (must persist and return `{ ok: true }`).

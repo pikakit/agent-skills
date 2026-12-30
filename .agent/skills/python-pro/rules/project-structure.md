@@ -1,194 +1,111 @@
 ---
-title: Python Project Structure
+title: Python Project Structure with uv, pyproject.toml, and Ruff
+summary: Standardize Python repositories on uv, pyproject.toml, uv.lock, PEP 735 dependency groups, src/ package layout, and ruff lint/format configuration instead of raw pip and requirements.txt.
 kind: reference
 impact: standard
-tags: [python, packaging, architecture]
+tags: [python, packaging, uv, ruff, pyproject]
 applies_to: [python]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Python Packaging User Guide
-    url: https://packaging.python.org/en/latest/
+  - title: Python Packaging Guide for pyproject.toml
+    url: https://packaging.python.org/en/latest/guides/writing-pyproject-toml/
+  - title: Astral uv Documentation
+    url: https://docs.astral.sh/uv/
+  - title: Astral Ruff Documentation
+    url: https://docs.astral.sh/ruff/
 ---
 
-# Project Structure
-
-> Structure by size. Feature-based for large apps. Layer-based for small.
-
-## Scope
-
-Apply to package layout, `pyproject.toml`, public boundaries, configuration, tests, and deployment entry points.
+# Python Project Structure with uv, pyproject.toml, and Ruff
 
 ## Guidance
 
----
+### 1. Canonical Tooling (`uv` + `pyproject.toml` + `uv.lock` + `ruff`)
 
-## By Project Size
+Replace ad-hoc `venv` + `pip` + `requirements.txt` + `flake8`/`black`/`isort` setups with a single `pyproject.toml`, deterministic `uv.lock`, and `ruff`:
 
-### Small (Script / Tool)
+```toml
+[project]
+name = "myapp"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "sqlalchemy[asyncio]>=2.0",
+]
 
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "httpx>=0.28",
+    "ruff>=0.9",
+    "ty>=0.0.1a1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
 ```
+
+Core workflow commands:
+- `uv sync --locked` (CI/Docker reproducible install from `uv.lock`)
+- `uv run ruff check .` and `uv run ruff format --check .`
+- `uv run ty check` (or `uv run pyright`)
+- `uv run pytest`
+
+### 2. Recommended `src/` Package Layout
+
+Use a `src/` layout so tests always import the installed distribution rather than accidentally shadowing modules from the repository root:
+
+```text
 myapp/
-├── main.py
-├── utils.py
-├── pyproject.toml
-└── README.md
-```
-
-### Medium (API / Service)
-
-```
-myapp/
-├── app/
-│   ├── __init__.py
-│   ├── main.py              # App entry + lifespan
-│   ├── config.py             # Pydantic Settings
-│   ├── dependencies.py       # Shared DI (db session, auth)
-│   ├── models/               # SQLAlchemy / DB models
-│   │   ├── __init__.py
-│   │   └── user.py
-│   ├── schemas/              # Pydantic request/response
-│   │   ├── __init__.py
-│   │   └── user.py
-│   ├── routes/               # API routes
-│   │   ├── __init__.py
-│   │   └── users.py
-│   └── services/             # Business logic
+├── src/
+│   └── myapp/
 │       ├── __init__.py
-│       └── user_service.py
+│       ├── main.py           # App entry point + lifespan
+│       ├── config.py         # Pydantic Settings
+│       ├── dependencies.py   # Annotated DI aliases
+│       ├── users/            # Feature vertical slice (or models/schemas/routes/services)
+│       │   ├── models.py
+│       │   ├── schemas.py
+│       │   ├── routes.py
+│       │   └── service.py
+│       └── core/
+│           ├── database.py
+│           ├── security.py
+│           └── exceptions.py
 ├── tests/
-│   ├── conftest.py           # Shared fixtures
-│   ├── test_users.py
-│   └── test_services.py
-├── alembic/                  # DB migrations
+│   ├── conftest.py
+│   └── users/
+├── alembic/                  # Database migrations
 ├── pyproject.toml
-├── .env.example
-└── README.md
+├── uv.lock                   # Committed lockfile
+└── .env.example
 ```
 
-### Large (Monolith / Multiple Domains)
+### 3. Background Task Queue Selection
 
-```
-src/
-└── myapp/
-    ├── core/                 # Shared kernel
-    │   ├── config.py
-    │   ├── database.py
-    │   ├── security.py
-    │   └── exceptions.py
-    ├── users/                # Feature module
-    │   ├── models.py
-    │   ├── schemas.py
-    │   ├── routes.py
-    │   ├── service.py
-    │   └── repository.py
-    ├── products/             # Feature module
-    │   └── ...
-    └── main.py
-tests/
-├── users/
-├── products/
-└── conftest.py
-pyproject.toml
-```
+| Solution | Best For | Async Native | Persistent Broker |
+|---|---|:---:|:---:|
+| **FastAPI `BackgroundTasks`** | Lightweight post-response side effects (non-critical) | Yes | No |
+| **Taskiq / ARQ** | Asyncio-native jobs on Redis/NATS/RabbitMQ | Yes | Yes |
+| **Celery / Dramatiq** | Mature distributed workflows and retries | Worker threads/gevent | Yes |
 
----
+### 4. Anti-Patterns
 
-## FastAPI Entry Point
-
-```python
-# app/main.py
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from app.config import settings
-from app.routes import users, products
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    await database.connect()
-    yield
-    # Shutdown
-    await database.disconnect()
-
-app = FastAPI(
-    title=settings.app_name,
-    version="1.0.0",
-    lifespan=lifespan,
-)
-
-app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
-app.include_router(products.router, prefix="/api/v1/products", tags=["products"])
-```
-
----
-
-## Django Structure
-
-```
-myproject/
-├── manage.py
-├── myproject/
-│   ├── __init__.py
-│   ├── settings/
-│   │   ├── __init__.py
-│   │   ├── base.py           # Shared settings
-│   │   ├── dev.py            # Development
-│   │   └── prod.py           # Production
-│   ├── urls.py
-│   └── wsgi.py / asgi.py
-├── users/                    # Django app
-│   ├── models.py
-│   ├── views.py / viewsets.py
-│   ├── serializers.py
-│   ├── urls.py
-│   ├── admin.py
-│   ├── tests.py
-│   └── migrations/
-├── products/                 # Django app
-│   └── ...
-└── requirements/
-    ├── base.txt
-    ├── dev.txt
-    └── prod.txt
-```
-
----
-
-## Background Tasks Selection
-
-| Solution | Best For | Async | Persistence |
-|----------|----------|:-----:|:-----------:|
-| **BackgroundTasks** (FastAPI) | Quick, in-process | ✅ | ❌ |
-| **Celery** | Distributed workflows | ❌ | ✅ |
-| **ARQ** | Async + Redis | ✅ | ✅ |
-| **Dramatiq** | Actor-based | ❌ | ✅ |
-| **RQ** | Simple Redis queue | ❌ | ✅ |
-
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Flat file dump (all in root) | Organize by feature/layer |
-| Business logic in routes | Routes → services → repos |
-| `settings.py` with hardcoded values | Pydantic Settings + `.env` |
-| Skip `__init__.py` | Always include (explicit packages) |
-
----
-
-## Verification
-
-Build and install the package from a clean checkout, import public modules, run each entry point, execute tests outside the source directory, and verify configuration and secret files are excluded from artifacts.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [framework-selection.md](framework-selection.md) | Which framework |
-| [fastapi-patterns.md](fastapi-patterns.md) | FastAPI specifics |
-| [django-patterns.md](django-patterns.md) | Django specifics |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| Unpinned `requirements.txt` + manual `pip install` | `pyproject.toml` + committed `uv.lock` + `uv sync --locked` |
+| Separate `black` + `isort` + `flake8` configs | Unified `ruff check` + `ruff format` in `pyproject.toml` |
+| Flat root dump importing implicitly from CWD | `src/<package>/` layout with explicit `__init__.py` |
+| Hardcoded secrets in `config.py` / `settings.py` | `pydantic-settings` reading environment / Secret Manager |

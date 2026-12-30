@@ -93,15 +93,57 @@
     },
     {
       "if": { "properties": { "kind": { "const": "decision" } }, "required": ["kind"] },
-      "then": { "properties": { "status": { "enum": ["proposed", "accepted", "superseded"] } } }
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^ADR-[0-9]{3,}$" },
+          "status": { "enum": ["proposed", "accepted", "superseded"] }
+        }
+      }
     },
     {
-      "if": { "properties": { "kind": { "const": "signal" } }, "required": ["kind"] },
-      "then": { "properties": { "status": { "enum": ["observed", "reproduced", "verified", "superseded"] } } }
+      "if": { "properties": { "kind": { "const": "concept" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^CON-[0-9]{3,}$" },
+          "status": { "enum": ["verified", "superseded"] }
+        }
+      }
     },
     {
       "if": { "properties": { "kind": { "const": "gotcha" } }, "required": ["kind"] },
-      "then": { "properties": { "status": { "enum": ["observed", "reproduced", "verified", "superseded"] } } }
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^GOTCHA-[0-9]{3,}$" },
+          "status": { "enum": ["observed", "reproduced", "verified", "superseded"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "playbook" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^PB-[0-9]{3,}$" },
+          "status": { "enum": ["verified", "superseded"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "invariant" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^INV-[0-9]{3,}$" },
+          "status": { "enum": ["verified", "superseded"] }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "signal" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "id": { "type": "string", "pattern": "^SIG-[0-9]{3,}$" },
+          "status": { "enum": ["observed", "reproduced", "verified", "superseded"] }
+        }
+      }
     }
   ],
   "$defs": {
@@ -135,7 +177,36 @@
         "verified_at": { "type": "string", "format": "date-time" },
         "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
         "note": { "type": "string", "minLength": 5, "maxLength": 500 }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "command_result" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+              "verified_at": { "type": "string", "format": "date-time" }
+            },
+            "required": ["digest", "verified_at"]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "official_url" } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "ref": { "type": "string", "format": "uri", "pattern": "^https://" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["observation", "user_decision"] } }, "required": ["type"] },
+          "then": {
+            "properties": {
+              "note": { "type": "string", "minLength": 5, "maxLength": 500 }
+            },
+            "required": ["note"]
+          }
+        }
+      ]
     },
     "provenance": {
       "type": "object",

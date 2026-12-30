@@ -1,75 +1,60 @@
 ---
-"title": "Avoid Barrel File Imports"
-"kind": "code"
-"impact": "critical"
-"tags":
-  - "bundle"
-  - "imports"
-  - "tree-shaking"
-  - "barrel-files"
-  - "performance"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Eliminate Heavy Barrel File Imports"
+summary: "Import directly from source modules or enable experimental.optimizePackageImports in next.config to prevent giant icon/UI barrels from bloating cold starts and builds."
+kind: code
+impact: critical
+tags:
+  - nextjs
+  - bundle
+  - tree-shaking
+  - barrel-files
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js optimizePackageImports Config Reference"
+    url: "https://nextjs.org/docs/app/api-reference/config/next-config-js/optimizePackageImports"
+  - title: "Next.js Package Bundling Guide"
+    url: "https://nextjs.org/docs/app/guides/package-bundling"
 ---
 
-# Avoid Barrel File Imports
+# Eliminate Heavy Barrel File Imports
 
-## Avoid Barrel File Imports
-
-Import directly from source files instead of barrel files to avoid loading thousands of unused modules. **Barrel files** are entry points that re-export multiple modules (e.g., `index.js` that does `export * from './module'`).
-
-Popular icon and component libraries can have **up to 10,000 re-exports** in their entry file. For many React packages, **it takes 200-800ms just to import them**, affecting both development speed and production cold starts.
-
-**Why tree-shaking doesn't help:** When a library is marked as external (not bundled), the bundler can't optimize it. If you bundle it to enable tree-shaking, builds become substantially slower analyzing the entire module graph.
+Barrel entry files (`index.ts` re-exporting hundreds or thousands of icons/components) force bundlers and Node/Turbopack module resolution to traverse massive graphs, hurting dev boot time, HMR, client chunk size, and serverless cold starts.
 
 ## Incorrect
-```tsx
-import { Check, X, Menu } from 'lucide-react'
-// Loads 1,583 modules, takes ~2.8s extra in dev
-// Runtime cost: 200-800ms on every cold start
 
-import { Button, TextField } from '@mui/material'
-// Loads 2,225 modules, takes ~4.2s extra in dev
+```tsx
+// Pulls large re-export graphs for packages not auto-optimized by Next.js
+import { Check, X, Menu } from 'my-internal-ui-kit'
+import { Button, Dialog } from '@acme/design-system'
 ```
 
 ## Correct
-```tsx
-import Check from 'lucide-react/dist/esm/icons/check'
-import X from 'lucide-react/dist/esm/icons/x'
-import Menu from 'lucide-react/dist/esm/icons/menu'
-// Loads only 3 modules (~2KB vs ~1MB)
 
-import Button from '@mui/material/Button'
-import TextField from '@mui/material/TextField'
-// Loads only what you use
+```tsx
+// Option 1: Direct module imports (works everywhere, including internal workspace packages)
+import { Button } from '@acme/design-system/button'
+import { Dialog } from '@acme/design-system/dialog'
 ```
 
-**Alternative (Next.js 13.5+):**
+```ts
+// Option 2: Configure optimizePackageImports in next.config.ts for ergonomic named imports
+import type { NextConfig } from 'next'
 
-```js
-// next.config.js - use optimizePackageImports
-module.exports = {
+const nextConfig: NextConfig = {
   experimental: {
-    optimizePackageImports: ['lucide-react', '@mui/material']
-  }
+    optimizePackageImports: ['@acme/design-system', 'my-internal-ui-kit'],
+  },
 }
 
-// Then you can keep the ergonomic barrel imports:
-import { Check, X, Menu } from 'lucide-react'
-// Automatically transformed to direct imports at build time
+export default nextConfig
 ```
 
-Direct imports provide 15-70% faster dev boot, 28% faster builds, 40% faster cold starts, and significantly faster HMR.
-
-Libraries commonly affected: `lucide-react`, `@mui/material`, `@mui/icons-material`, `@tabler/icons-react`, `react-icons`, `@headlessui/react`, `@radix-ui/react-*`, `lodash`, `ramda`, `date-fns`, `rxjs`, `react-use`.
-
-Reference: [How we optimized package imports in Next.js](https://vercel.com/blog/how-we-optimized-package-imports-in-next-js)
+- Next.js already optimizes several popular packages (such as `lucide-react`, `@mui/material`, `lodash`, `date-fns`) automatically, but custom internal component libraries and unlisted third-party barrels still require explicit configuration or direct imports.
+- Avoid creating catch-all `components/index.ts` barrels inside your own `src/` tree that mix Server and Client Components; a single `'use client'` re-export can pull unnecessary code into client chunks.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Run `ANALYZE=true next build` (with `@next/bundle-analyzer`) or inspect `.next/` route chunk sizes and confirm only the imported components appear in the route bundle.

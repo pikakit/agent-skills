@@ -148,16 +148,17 @@ test('Studio CLI returns structured errors with a nonzero exit code', () => {
     const invalid = spawnSync(
         process.execPath,
         ['--import', 'tsx', cli, 'query', '--domain', 'not-a-domain', '--json'],
-        { cwd: ROOT_DIR, encoding: 'utf8' }
+        { cwd: ROOT_DIR, encoding: 'utf8', windowsHide: true }
     );
-    assert.equal(invalid.status, 1);
-    const error = JSON.parse(invalid.stderr.trim()) as { code: string };
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stderr.trim(), '');
+    const error = JSON.parse(invalid.stdout.trim()) as { code: string };
     assert.equal(error.code, 'ERR_UNKNOWN_CATEGORY');
 
     const valid = spawnSync(
         process.execPath,
         ['--import', 'tsx', cli, 'preconnect cdn', '--domain', 'web', '--json'],
-        { cwd: ROOT_DIR, encoding: 'utf8' }
+        { cwd: ROOT_DIR, encoding: 'utf8', windowsHide: true }
     );
     assert.equal(valid.status, 0, valid.stderr);
     const result = JSON.parse(valid.stdout) as { count: number };

@@ -1,153 +1,59 @@
 ---
 title: Architecture Pattern Selection
+summary: Adopt architectural patterns only to solve a named measured constraint that a simpler baseline cannot meet, verifying team ownership, operational cost, and new failure modes before introducing complexity.
 kind: decision
 impact: high
 tags: [architecture, patterns, trade-offs]
 applies_to: [system-design]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: AWS Well-Architected Framework
     url: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html
+  - title: Google Cloud Architecture Framework
+    url: https://cloud.google.com/architecture/framework
 ---
 
-# Pattern Selection Guidelines
-
-> Decision trees for choosing architectural patterns. Always ask: Is there a simpler solution?
-
----
-
-## The 3 Questions (Before ANY Pattern)
-
-1. **Problem Solved**: What SPECIFIC problem does this pattern solve?
-2. **Simpler Alternative**: Is there a simpler solution?
-3. **Deferred Complexity**: Can we add this LATER when needed?
-
-> If you can't answer #1 clearly → don't use the pattern.
-
----
-
-## Main Decision Tree
-
-```
-START: What's your MAIN concern?
-
-┌─ Data Access Complexity?
-│  ├─ HIGH (complex queries, testing needed)
-│  │  → Repository Pattern + Unit of Work
-│  │  VALIDATE: Will data source change frequently?
-│  │     ├─ YES → Repository worth the indirection
-│  │     └─ NO  → Consider simpler ORM direct access
-│  └─ LOW (simple CRUD, single database)
-│     → ORM directly (Prisma, Drizzle)
-│     Simpler = Better, Faster
-│
-├─ Business Rules Complexity?
-│  ├─ HIGH (domain logic, rules vary by context)
-│  │  → Domain-Driven Design
-│  │  VALIDATE: Do you have domain experts on team?
-│  │     ├─ YES → Full DDD (Aggregates, Value Objects)
-│  │     └─ NO  → Partial DDD (rich entities, clear boundaries)
-│  └─ LOW (mostly CRUD, simple validation)
-│     → Transaction Script pattern
-│     Simpler = Better, Faster
-│
-├─ Independent Scaling Needed?
-│  ├─ YES (different components scale differently)
-│  │  → Microservices WORTH the complexity
-│  │  REQUIREMENTS (ALL must be true):
-│  │    - Clear domain boundaries
-│  │    - Team > 10 developers
-│  │    - Different scaling needs per service
-│  │  IF NOT ALL MET → Modular Monolith instead
-│  └─ NO (everything scales together)
-│     → Modular Monolith
-│     Can extract services later when proven needed
-│
-└─ Real-time Requirements?
-   ├─ HIGH (immediate updates, multi-user sync)
-   │  → Event-Driven Architecture
-   │  → Message Queue (RabbitMQ, Redis, Kafka)
-   │  VALIDATE: Can you handle eventual consistency?
-   │     ├─ YES → Event-driven valid
-   │     └─ NO  → Synchronous with polling
-   └─ LOW (eventual consistency acceptable)
-      → Synchronous (REST/GraphQL)
-      Simpler = Better, Faster
-```
-
----
-
-## Communication Pattern Selection
-
-```
-How do services communicate?
-
-┌─ Synchronous (request-response)?
-│  ├─ Public API → REST (standard, cacheable)
-│  ├─ Internal services → gRPC (fast, typed)
-│  ├─ Flexible queries → GraphQL (client-driven)
-│  └─ Real-time bidirectional → WebSocket
-│
-└─ Asynchronous (fire-and-forget)?
-   ├─ Simple job queue → BullMQ (Redis-based)
-   ├─ Point-to-point → RabbitMQ (routing, reliability)
-   ├─ High throughput stream → Kafka (log, replay)
-   └─ Cloud-native → AWS SQS/SNS, GCP Pub/Sub
-```
-
-### Message Broker Selection
-
-| Factor | BullMQ | RabbitMQ | Kafka |
-|--------|--------|----------|-------|
-| **Best for** | Background jobs | Task routing | Event streaming |
-| **Throughput** | Medium | Medium | Very High |
-| **Ordering** | Per queue | Per queue | Per partition |
-| **Replay** | ❌ | ❌ | ✅ |
-| **Complexity** | Low | Medium | High |
-| **Persistence** | Redis | Disk | Disk (replicated) |
-| **Use when** | <10K msgs/sec | Routing logic | >10K msgs/sec, audit |
-
----
-
-## Red Flags (Anti-patterns)
-
-| Pattern | Anti-pattern Signal | Simpler Alternative |
-|---------|-------------------|---------------------|
-| Microservices | "We might need to scale someday" | Start monolith, extract later |
-| Clean/Hexagonal | Dozens of interfaces for simple CRUD | Concrete first, interfaces later |
-| Event Sourcing | "Audit trail would be nice" | Append-only audit log table |
-| CQRS | Read/write look the same | Single model, add CQRS when diverged |
-| Repository | Single database, simple queries | ORM direct access |
-| DDD | No domain experts, simple CRUD | Transaction Script |
-| GraphQL | Single client, simple queries | REST |
-
----
-
-## 🔗 Related
-
-| File | When to Read |
-|------|-------------|
-| [context-discovery.md](context-discovery.md) | Classify project first |
-| [patterns-reference.md](patterns-reference.md) | Quick pattern lookup |
-| [trade-off-analysis.md](trade-off-analysis.md) | Document your choice |
-| [examples.md](examples.md) | See real implementations |
+# Architecture Pattern Selection
 
 ## Decision
 
-Adopt a pattern only for a named problem that the current simpler design cannot meet. Record the evidence, additional failure modes, ownership cost, and removal path.
+Adopt an architectural pattern only to solve a named, measured problem that the simplest viable baseline cannot satisfy. Document the motivating evidence, newly introduced failure modes, operational ownership cost, and removal or evolution path.
 
 ## Use When
 
-Use a repository, queue, cache, event stream, circuit breaker, or service boundary when tests or measurements demonstrate its specific benefit and the team can operate it.
+- **Repository / Unit of Work:** Multiple persistence sources or complex transactional aggregates genuinely benefit from decoupling beyond direct ORM access.
+- **Modular Monolith:** Default starting topology for teams of 1–10 engineers needing clear module boundaries without distributed network failure modes.
+- **Microservices:** *All three* hold simultaneously—proven independent scaling/isolation profiles, clear bounded contexts, and > 10 engineers with mature CI/CD and observability.
+- **Async Queue / Event-Driven (with Outbox):** Workloads require buffering traffic spikes, background execution, or decoupled consumers and can tolerate eventual consistency with idempotent handlers.
+- **CQRS / Read Replicas:** Measured read/write contention or divergent query projections cannot be solved with proper relational indexing alone.
 
 ## Avoid When
 
-Avoid speculative abstraction, microservices without independent ownership, distributed transactions without invariant analysis, or resilience layers without timeout and retry budgets.
+- Splitting into microservices "in case we scale someday" with a small team or shared mutable tables.
+- Adopting Event Sourcing purely for an audit trail when an append-only audit table on a relational DB suffices.
+- Wrapping single-table CRUD behind Clean/Hexagonal boilerplate layers or speculative GraphQL gateways for a single client.
+- Adding distributed queues, caches, or retries without idempotency keys, timeout budgets, backpressure, and invalidation ownership.
 
 ## Trade-offs
 
-Patterns exchange one form of complexity for another. Decoupling adds coordination; caching adds invalidation; queues add eventual behavior; service boundaries add network and operational failure.
+Every pattern shifts complexity rather than eliminating it:
+
+| Anti-Pattern Signal | Simpler Default | Complexity Accepted When Adopted |
+|---|---|---|
+| Premature microservices | Modular monolith | Network latency, partial failures, distributed tracing, deployment coordination |
+| Unbounded dual writes | Single DB ACID transaction | Transactional outbox, consumer deduplication, eventual consistency |
+| Speculative CQRS | Indexed relational queries | Projection lag, dual-schema evolution, replay operations |
+| Caching without bounds | Direct indexed reads | Stale reads, stampede protection, invalidation bugs |
+
+### Message Broker Selection Quick Guide
+
+| Factor | Redis / BullMQ | RabbitMQ | Kafka |
+|---|---|---|---|
+| **Best fit** | Background jobs (< 10K msg/s) | Complex routing, task queues | High-throughput event logs, replay |
+| **Ordering** | Per queue | Per queue | Per partition |
+| **Replay** | No | No | Yes (retained log) |
+| **Ops cost** | Low | Medium | High |
 
 ## Verification
 
-Validate the motivating requirement, inject the new failure modes, measure the intended benefit, and confirm monitoring, rollback, and owner documentation.
+Confirm the motivating bottleneck with measurements or tests, inject the newly introduced failure modes (broker outage, duplicate delivery, cache miss storm, timeout), verify observability and rollback procedures, and record the choice in [trade-off-analysis.md](trade-off-analysis.md).

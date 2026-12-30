@@ -169,26 +169,6 @@ export interface StudioConfig {
     customPatterns?: CustomPattern[];
 }
 
-export interface CSSValidationError {
-    message: string;
-    line: number;
-    column: number;
-}
-
-export interface CSSValidationResult {
-    valid: boolean;
-    errors: CSSValidationError[];
-}
-
-export interface CSSValidationOptions {
-    strict?: boolean;
-}
-
-export interface MarkdownCSSValidation {
-    valid: boolean;
-    warnings: string[];
-}
-
 export interface PagePattern {
     keywords: string[];
     type: string;

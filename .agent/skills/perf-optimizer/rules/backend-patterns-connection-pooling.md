@@ -7,17 +7,13 @@
 "applies_to":
   - "web"
   - "node"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://web.dev/articles/vitals"
-    "title": "Official documentation"
+  - "url": "https://www.postgresql.org/docs/current/runtime-config-connection.html"
+    "title": "PostgreSQL Connection Settings"
 ---
 
 # Backend Patterns: Connection Pooling
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
 
 ## Guidance
 

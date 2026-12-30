@@ -14,39 +14,55 @@ metadata:
   coordinates_with: ["test-architect","chrome-devtools","debug-pro"]
   capabilities: ["design resilient browser tests","choose accessible locators","diagnose E2E flakiness"]
   platforms: ["web"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
-# e2e-automation
+# E2E Automation
 
-## Operating contract
+Build stable, accessible, observable Playwright user-journey tests with zero tolerance for hidden flake. Reserve E2E for critical cross-layer journeys (auth, checkout/core CRUD, permissions, navigation); push combinatorial edge cases down to `test-architect`.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Resilient Locator Hierarchy
 
-## Workflow
+Select elements by user-facing semantics in strict priority order:
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+| Priority | Locator | Use When |
+|---|---|---|
+| **1 (First)** | `getByRole(role, { name })` | Buttons, links, headings, textboxes, dialogs—verifies accessibility simultaneously |
+| **2** | `getByLabel()` / `getByPlaceholder()` / `getByText()` | Form fields and visible copy when role alone is ambiguous |
+| **3 (Fallback)** | `getByTestId()` | Dynamic lists, dense data grids, localized text, or non-semantic containers |
+| **Forbidden** | Brittle CSS chains (`.card > div:nth-child(3)`), Tailwind classes, XPath | Breaks on benign styling or markup refactors |
 
-## Capabilities
+For accessibility-tree snapshots and semantic ref discovery, read [rules/aria-snapshot.md](rules/aria-snapshot.md).
 
-- design resilient browser tests
-- choose accessible locators
-- diagnose E2E flakiness
+## Auto-Waiting & Web-First Assertions
 
-## Safety and quality gates
+- **Ban arbitrary sleeps**: never use `page.waitForTimeout()` or `setTimeout()`.
+- **Trust auto-waiting**: actions (`click`, `fill`, `selectOption`) wait for visibility, stability, and actionability automatically.
+- **Use web-first assertions**: `await expect(locator).toBeVisible()`, `toHaveText()`, `toHaveURL()`, `toBeEnabled()`—never non-retrying `isVisible()` or `textContent()` checks.
+- **Wait on real signals**: avoid `networkidle` crutches; synchronize on observable UI state or specific `page.waitForResponse(...)`.
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+## Isolated Data & Execution State
 
-## References
+- **Fresh `BrowserContext` per test**: zero leaked cookies, storage, or page state across tests.
+- **Parallel-safe fixtures**: seed unique per-test data via API/fixtures and clean up deterministically; isolate mutable server records per worker when reusing `storageState`.
+- **Keep app boundaries real**: stub (`page.route`) only unstable third-party services, not your own primary backend.
+- **Guaranteed teardown**: close contexts and spawned servers even when tests fail.
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://playwright.dev/docs/best-practices).
+## Failure Artifacts & Flake Triage
+
+| Config | Value | Purpose |
+|---|---|---|
+| `retries` | CI: `2`, Local: `0` | Surface races immediately locally; capture traces on CI retry |
+| `trace` | `'on-first-retry'` | Full DOM snapshots, console logs, and network waterfall |
+| `screenshot` | `'only-on-failure'` | Immediate visual state without artifact bloat |
+| `video` | `'retain-on-failure'` | Temporal context for redirects, animations, and races |
+
+Treat any test that passes only on retry as a **flake defect**: inspect the trace waterfall, fix the race or state leak, and verify stability with `--repeat-each=10`.
+
+## Boundaries & Resources
+
+Route unit/integration strategy to `test-architect`, manual DevTools/CWV inspection to `chrome-devtools`, and deep defect tracing to `debug-pro`.
+- [rules/playwright-reliability.md](rules/playwright-reliability.md) — Accessible locators, web-first assertions, banning sleeps/`networkidle`, failure artifacts, and `--repeat-each=10` flake verification.
+- [rules/aria-snapshot.md](rules/aria-snapshot.md) — Accessibility-tree snapshot format and role-based interaction pattern.
+- [AGENTS.md](AGENTS.md) — Compiled mandatory rule index.

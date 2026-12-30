@@ -1,5 +1,5 @@
-# Agent Skill Kit - Comprehensive Ignore Patterns v3.9.116
-# Updated: 2026-04 — Full TypeScript Migration
+# Agent Skill Kit - Comprehensive Ignore Patterns
+# Production-Grade TypeScript patterns
 
 # ============================================================
 # Dependencies & Package Managers
@@ -118,7 +118,7 @@ temp/
 
 # ============================================================
 # Package Lock Files
-# IMPORTANT: Keep lock files for reproducible builds (FAANG standard)
+# IMPORTANT: Keep lock files for reproducible builds
 # ============================================================
 # package-lock.json  # DO NOT IGNORE (keep for reproducible builds)
 # yarn.lock          # Only ignore if using npm

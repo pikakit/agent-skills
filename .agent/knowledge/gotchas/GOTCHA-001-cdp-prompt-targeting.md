@@ -15,7 +15,7 @@ evidence:
   - type: observation
     ref: user-report:INT-001
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: 2026-12-30T00:00:00Z
     note: The report identified a transcript row as the selected target instead of the active prompt control.
 provenance:
   type: user_report
@@ -25,7 +25,7 @@ valid_when:
   - field: ide
     operator: equals
     value: antigravity
-last_verified: 2026-09-29
+last_verified: 2026-12-30
 review_interval_days: 90
 supersedes: []
 ---

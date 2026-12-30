@@ -4,7 +4,7 @@ kind: process
 impact: critical
 tags: [api, security, testing]
 applies_to: [api-architect]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP API Security Top 10
     url: https://owasp.org/API-Security/editions/2023/en/0x11-t10/

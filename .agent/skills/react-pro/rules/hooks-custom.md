@@ -9,17 +9,13 @@
   - "custom"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+  - "url": "https://react.dev/learn/reusing-logic-with-custom-hooks"
+    "title": "React Reusing Logic with Custom Hooks"
 ---
 
 # Custom Hooks Patterns
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
 
 ## Guidance
 

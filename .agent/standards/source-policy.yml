@@ -57,6 +57,7 @@ allowed_hosts:
   - docs.cypress.io
   - tailwindcss.com
   - vercel.com
+  - developers.cloudflare.com
   - opentelemetry.io
   - prometheus.io
   - grafana.com
@@ -77,6 +78,38 @@ allowed_hosts:
   - schema.org
   - search.google.com
   - developers.google.com
+  - ai-sdk.dev
+  - bun.sh
+  - docs.astral.sh
+  - docs.bfl.ai
+  - docs.convex.dev
+  - docs.deno.com
+  - docs.expo.dev
+  - docs.fly.io
+  - docs.netlify.com
+  - docs.railway.com
+  - docs.sqlalchemy.org
+  - docs.turso.tech
+  - expressjs.com
+  - gateway-api.sigs.k8s.io
+  - hono.dev
+  - imagemagick.org
+  - m3.material.io
+  - mas.owasp.org
+  - neon.com
+  - pptr.dev
+  - pubs.opengroup.org
+  - reactnative.dev
+  - simplewebauthn.dev
+  - sst.dev
+  - supabase.com
+  - swr.vercel.app
+  - tanstack.com
+  - testing-library.com
+  - trpc.io
+  - www.gnu.org
+  - www.shellcheck.net
 internal_roots:
   - .agent/standards
-  - .agent/knowledge/adr
+  - .agent/knowledge/decisions
+  - .agent/knowledge/invariants

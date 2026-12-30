@@ -20,7 +20,7 @@ async function findMarkdown(directory: string): Promise<string[]> {
     if (entry.isDirectory() && (IGNORE_DIRECTORIES.has(entry.name) || entry.name === 'docs')) continue;
     const entryPath = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await findMarkdown(entryPath));
-    else if (entry.isFile() && extname(entry.name).toLowerCase() === '.md' && entry.name !== 'AGENTS.md' && entry.name !== 'AGENTS.full.md') files.push(entryPath);
+    else if (entry.isFile() && extname(entry.name).toLowerCase() === '.md' && entry.name !== 'AGENTS.full.md') files.push(entryPath);
   }
   return files;
 }
@@ -67,18 +67,40 @@ function validateMarkdown(file: string, content: string): DocumentationIssue[] {
     issues.push({
       file: relativeFile,
       line: lineAt(content, match.index ?? 0),
-      message: `TypeScript command must use "npx tsx", not "node": ${match[1]}`,
+      message: `TypeScript command must use "node --import tsx" or an npm script, not bare "node": ${match[1]}`,
     });
+  }
+
+  if (file.endsWith('SKILL.md')) {
+    const backtickRulePattern = /`((?:\.\.\/)?rules\/[A-Za-z0-9_./-]+\.md)`/g;
+    for (const match of linkContent.matchAll(backtickRulePattern)) {
+      const target = match[1];
+      if (!existsSync(resolve(dirname(file), target))) {
+        issues.push({
+          file: relativeFile,
+          line: lineAt(content, match.index ?? 0),
+          message: `Missing backtick rule reference: ${target}`,
+        });
+      }
+    }
   }
 
   return issues;
 }
 
+async function findTopLevelDocs(docsDirectory: string): Promise<string[]> {
+  if (!existsSync(docsDirectory)) return [];
+  const files: string[] = [];
+  for (const entry of await readdir(docsDirectory, { withFileTypes: true })) {
+    if (entry.isFile() && extname(entry.name).toLowerCase() === '.md') {
+      files.push(join(docsDirectory, entry.name));
+    }
+  }
+  return files.sort((left, right) => left.localeCompare(right));
+}
+
 async function main(): Promise<void> {
-  const activeDocs = [
-    join(ROOT, 'docs', 'README.md'),
-    join(ROOT, 'docs', 'SKILL_DESIGN_GUIDE.md'),
-  ].filter(existsSync);
+  const activeDocs = await findTopLevelDocs(join(ROOT, 'docs'));
   const markdownFiles = [...await findMarkdown(ROOT), ...activeDocs];
   const issues: DocumentationIssue[] = [];
   for (const file of markdownFiles) {

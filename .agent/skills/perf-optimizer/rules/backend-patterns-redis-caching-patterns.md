@@ -1,52 +1,55 @@
 ---
-"title": "Backend Patterns: Redis Caching Patterns"
-"kind": "reference"
-"impact": "high"
-"tags":
-  - "backend-patterns-redis-caching-patterns"
-"applies_to":
-  - "web"
-  - "node"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://web.dev/articles/vitals"
-    "title": "Official documentation"
+title: "Backend Patterns: Redis Caching Patterns"
+kind: reference
+impact: high
+tags: [backend-patterns-redis-caching-patterns, redis, caching, stampede]
+applies_to: [web, node]
+last_reviewed: "2026-12-30"
+sources:
+  - title: Redis Common Patterns
+    url: https://redis.io/docs/latest/develop/use/patterns/
 ---
 
 # Backend Patterns: Redis Caching Patterns
 
 ## Scope
 
-Apply this guidance only to the declared platforms and repository-confirmed versions.
+Apply to backend caching in Node.js services using Redis: cache-aside reads, write invalidation vs write-through, stampede protection, TTL discipline, and key naming.
 
 ## Guidance
 
 > Database and caching optimization patterns for backend performance. **Profile first, optimize second.**
 
----
-
-## Redis Caching Patterns
-
 ### Cache-Aside Pattern (Most Common)
 
-```typescript
-import { Redis } from 'ioredis'
+Guard `REDIS_URL` explicitly at startup and always attach a bounded TTL (with small random jitter for hot keys):
 
-const redis = new Redis(process.env.REDIS_URL)
+```typescript
+import { Redis } from 'ioredis';
+
+const redisUrl = process.env.REDIS_URL;
+if (!redisUrl) {
+  throw new Error('REDIS_URL environment variable must be configured');
+}
+
+const redis = new Redis(redisUrl);
 
 async function getUser(userId: string) {
+  const key = `v1:user:${userId}`;
+
   // 1. Check cache
-  const cached = await redis.get(`user:${userId}`)
-  if (cached) return JSON.parse(cached)
+  const cached = await redis.get(key);
+  if (cached) return JSON.parse(cached) as User;
 
-  // 2. Cache miss → fetch from DB
-  const user = await db.user.findUnique({ where: { id: userId } })
-  if (!user) return null
+  // 2. Cache miss -> fetch from DB
+  const user = await db.user.findUnique({ where: { id: userId } });
+  if (!user) return null;
 
-  // 3. Set cache with TTL
-  await redis.setex(`user:${userId}`, 3600, JSON.stringify(user))
+  // 3. Populate cache with TTL + jitter (prevents synchronized expiry)
+  const ttlSeconds = 3600 + Math.floor(Math.random() * 120);
+  await redis.set(key, JSON.stringify(user), 'EX', ttlSeconds);
 
-  return user
+  return user;
 }
 ```
 
@@ -56,44 +59,49 @@ async function getUser(userId: string) {
 |-----------|-----|--------|
 | Static config | 24h | Rarely changes |
 | User profile | 1h | Occasional updates |
-| Product listings | 15-30min | Moderate changes |
-| Session data | 15-30min | Security |
-| Real-time data | 30s-5min | Freshness critical |
-| Computed aggregates | 5-15min | Expensive to compute |
-| Search results | 5min | Changes frequently |
+| Product listings | 15–30 min | Moderate churn |
+| Real-time data | 30s–5 min | Freshness critical |
+| Computed aggregates | 5–15 min | Expensive to compute |
+| Search results | 5 min | Changes frequently |
 
-### Cache Invalidation
+### Cache-Aside Write Invalidation vs Write-Through
+
+Deleting stale keys on DB write is **Cache-Aside Invalidation** (the next read repopulates the cache). True **Write-Through** updates the database AND immediately writes the fresh value into Redis (`redis.set`) on the write path:
 
 ```typescript
-// Write-through: update DB + invalidate cache
+// Cache-Aside Invalidation: update DB, then delete stale cache keys
 async function updateUser(userId: string, data: UserUpdate) {
-  const user = await db.user.update({ where: { id: userId }, data })
+  const user = await db.user.update({ where: { id: userId }, data });
 
-  // Invalidate all related cache keys
-  await redis.del(`user:${userId}`)
-  await redis.del(`user:${userId}:profile`)
-  await redis.del(`user:${userId}:permissions`)
+  await redis.del(
+    `v1:user:${userId}`,
+    `v1:user:${userId}:profile`,
+    `v1:user:${userId}:permissions`,
+  );
 
-  return user
+  return user;
 }
 
-// Pattern: invalidate on write, not on read
-// If cache miss rate is high → increase TTL
-// If stale data is a problem → decrease TTL
+// Write-Through alternative (when read-after-write hotness justifies extra write cost):
+// await redis.set(`v1:user:${userId}`, JSON.stringify(user), 'EX', 3600);
 ```
+
+### Cache Stampede (Thundering Herd) & Singleflight Protection
+
+When a hot cache key expires under high concurrency, hundreds of simultaneous misses can overwhelm the database:
+
+- **In-process singleflight**: coalesce concurrent requests for the same key into one in-flight `Promise` per Node instance (`Map<string, Promise<T>>`, cleaned up in `finally`).
+- **Distributed mutex / probabilistic early refresh**: across multiple replicas, combine jittered TTLs with a short-lived Redis `SET lock:{key} 1 EX 5 NX` lease (or serve slightly stale data while one worker refreshes).
 
 ### Cache Key Naming Convention
 
+```text
+{version}:{entity}:{id}              -> v1:user:123
+{version}:{entity}:{id}:{field}      -> v1:user:123:profile
+{version}:{entity}:list:{params}     -> v1:user:list:page=1&limit=20
+{version}:{entity}:count:{filter}    -> v1:user:count:active=true
 ```
-{entity}:{id}              → user:123
-{entity}:{id}:{field}      → user:123:profile
-{entity}:list:{params}     → user:list:page=1&limit=20
-{entity}:count:{filter}    → user:count:active=true
-{prefix}:{entity}:{id}     → v2:user:123  (versioned)
-```
-
----
 
 ## Verification
 
-Cross-check version-sensitive details with the cited official source and verify the resulting behavior in the target environment.
+Confirm `REDIS_URL` is validated on startup, every cached key carries an explicit TTL and `maxmemory` eviction policy (`allkeys-lru` / `volatile-lru`), write paths invalidate or update affected keys, and hot-key expiry under concurrent load does not spike database CPU.

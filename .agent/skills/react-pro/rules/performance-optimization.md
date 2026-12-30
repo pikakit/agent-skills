@@ -10,10 +10,10 @@
   - "bundle"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
   - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+    "title": "React Reference Overview"
 ---
 
 # React Performance Optimization

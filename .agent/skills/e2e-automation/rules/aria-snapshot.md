@@ -1,201 +1,74 @@
 ---
-"title": "ARIA Snapshot Pattern"
-"kind": "reference"
-"impact": "standard"
-"tags":
-  - "e2e-automation"
-"applies_to":
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://playwright.dev/docs/best-practices"
-    "title": "Official documentation"
+title: ARIA Snapshot Pattern
+summary: Use Playwright ARIA accessibility tree snapshots (toMatchAriaSnapshot and locator.ariaSnapshot) and semantic role-based locators for resilient, self-documenting structural assertions.
+kind: reference
+impact: standard
+tags: [e2e-automation, playwright, aria, accessibility]
+applies_to: [web]
+last_reviewed: "2026-12-30"
+sources:
+  - title: Playwright ARIA Snapshot Testing
+    url: https://playwright.dev/docs/aria-snapshots
+  - title: Playwright Best Practices
+    url: https://playwright.dev/docs/best-practices
 ---
 
 # ARIA Snapshot Pattern
-
-## Scope
-
-This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository.
 
 ## Guidance
 
-# ARIA Snapshot Pattern
+Use ARIA accessibility tree snapshots to inspect interactive page structure and assert semantic DOM contracts without coupling tests to CSS classes, wrapper `<div>` hierarchies, or brittle XPath chains.
 
-> Element Discovery via Accessibility Tree instead of CSS Selectors.
+### Why ARIA Snapshots Outperform CSS Selectors
 
----
+| CSS / XPath Selectors | ARIA Snapshots & Role Locators |
+|---|---|
+| Break on harmless Tailwind/layout refactors | Anchored to user-perceived accessibility semantics |
+| Hide missing labels or broken landmark roles | Catch accessibility regressions alongside functional bugs |
+| Hard for humans and agents to interpret in diffs | Readable YAML tree (`banner`, `main`, `navigation`, `button`) |
 
-## Why Use ARIA Snapshot?
-
-| CSS Selectors | ARIA Snapshot |
-|---------------|---------------|
-| Easily breaks when markup changes | Resilient based on semantics |
-| Depends on class names | Based on accessibility roles |
-| AI has a hard time inferring correct selector | AI can read page structure |
-
----
-
-## ARIA Snapshot Format
+### YAML Snapshot Syntax
 
 ```yaml
 - banner:
-  - link "Hacker News" [ref=e1]
+  - navigation "Primary":
+    - link "Dashboard"
+    - link "Billing"
 - main:
+  - heading "Invoices" [level=1]
   - list:
     - listitem:
-      - link "Show HN: Project" [ref=e8]
-      - text "123 points"
-- footer:
-  - link "Guidelines" [ref=e12]
+      - link "INV-1042"
+      - text /Paid/
 ```
 
-**Key features:**
-- `[ref=e1]` - ID to interact with
-- Semantic roles: `banner`, `main`, `footer`
-- Nested structure easy to read
+### Modern Playwright Usage
 
----
-
-## Interact By Ref
-
-```bash
-# Get ARIA snapshot first
-node aria-snapshot.ts --url https://example.com
-
-# Then interact by ref
-node select-ref.ts --ref e5 --action click
-node select-ref.ts --ref e10 --action fill --value "text"
-node select-ref.ts --ref e3 --action hover
-```
-
----
-
-## Supported Actions
-
-| Action | Description |
-|--------|-------------|
-| click | Click element |
-| fill | Type text into input |
-| hover | Hover over element |
-| select | Select dropdown option |
-| check | Check checkbox |
-| press | Press keyboard key |
-
----
-
-## Sample ARIA Snapshot Script
-
-```javascript
-// aria-snapshot.ts
-import { chromium } from 'playwright';
-
-async function getAriaSnapshot(url) {
-  const browser = await chromium.launch();
-  const page = await browser.newPage();
-  await page.goto(url);
-  
-  // Get accessibility tree
-  const snapshot = await page.accessibility.snapshot();
-  
-  let refId = 1;
-  const formatNode = (node, indent = 0) => {
-    const spaces = '  '.repeat(indent);
-    let result = '';
-    
-    if (node.role !== 'none' && node.role !== 'generic') {
-      const ref = node.focused || node.name ? ` [ref=e${refId++}]` : '';
-      const name = node.name ? ` "${node.name}"` : '';
-      result += `${spaces}- ${node.role}${name}${ref}\n`;
-    }
-    
-    if (node.children) {
-      for (const child of node.children) {
-        result += formatNode(child, indent + 1);
-      }
-    }
-    return result;
-  };
-  
-  console.log(formatNode(snapshot));
-  await browser.close();
-}
-
-getAriaSnapshot(process.argv[2] || 'https://example.com');
-```
-
----
-
-## Select By Ref Script
-
-```javascript
-// select-ref.ts
-import { chromium } from 'playwright';
-
-async function selectByRef(url, ref, action, value) {
-  const browser = await chromium.launch();
-  const page = await browser.newPage();
-  await page.goto(url);
-  
-  // Build ref selector (simplified)
-  const snapshot = await page.accessibility.snapshot();
-  const element = findByRef(snapshot, ref);
-  
-  if (!element) {
-    console.error(`Ref ${ref} not found`);
-    process.exit(1);
-  }
-  
-  // Get locator by role + name
-  const locator = page.getByRole(element.role, { name: element.name });
-  
-  switch (action) {
-    case 'click':
-      await locator.click();
-      break;
-    case 'fill':
-      await locator.fill(value);
-      break;
-    case 'hover':
-      await locator.hover();
-      break;
-    default:
-      console.error(`Unknown action: ${action}`);
-  }
-  
-  await browser.close();
-}
-```
-
----
-
-## Best Practices
-
-1. **Always get fresh snapshot** before interacting
-2. **Use semantic roles** not class-based selectors
-3. **Ref IDs are session-specific** - don't hardcode
-4. **Prefer getByRole()** over CSS selectors
-
----
-
-## Integration with Playwright
+Prefer Playwright's native `toMatchAriaSnapshot()` assertion and `locator.ariaSnapshot()` API over the deprecated `page.accessibility.snapshot()` method:
 
 ```typescript
-// In your test
-test('user can submit form', async ({ page }) => {
-  // Prefer role-based selectors
-  await page.getByRole('textbox', { name: 'Email' }).fill('test@example.com');
-  await page.getByRole('button', { name: 'Submit' }).click();
-  
-  // Over CSS selectors
-  // await page.locator('#email').fill('test@example.com');
+import { test, expect } from '@playwright/test';
+
+test('navigation and form expose accessible semantics', async ({ page }) => {
+  await page.goto('/settings');
+
+  // Assert accessible structure cleanly with regex support for dynamic values
+  await expect(page.getByRole('main')).toMatchAriaSnapshot(`
+    - heading "Account Settings" [level=1]
+    - textbox "Display name"
+    - button "Save changes"
+  `);
+
+  // Drive interactions with matching role-based locators
+  await page.getByRole('textbox', { name: 'Display name' }).fill('Ada Lovelace');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('status')).toHaveText(/Saved/i);
 });
 ```
 
----
+### Snapshot Hygiene
 
-> **Rule:** ARIA Snapshot + Role Selectors = AI-friendly, resilient tests.
-
-## Verification
-
-Cross-check version-sensitive details with the cited official source and verify the resulting behavior in the target environment.
+1. Scope snapshots to a landmark or component container (`page.getByRole('main')`, `page.getByRole('dialog')`) rather than snapshotting the entire document body.
+2. Replace volatile timestamps, IDs, or counts with regex matchers (`/\\d+ items/`) so snapshots do not flake across runs.
+3. Capture fresh snapshots before deriving interactive handles; never hardcode session-specific `[ref=eN]` identifiers into committed E2E tests—translate discovered elements into `getByRole()` / `getByLabel()` locators.
+4. Review snapshot updates intentionally in PR diffs; never blindly run `--update-snapshots` without checking why the accessible tree changed.

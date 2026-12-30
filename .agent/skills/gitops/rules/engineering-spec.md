@@ -4,7 +4,7 @@ kind: decision
 impact: critical
 tags: [gitops, kubernetes, reconciliation]
 applies_to: [kubernetes, argocd, flux]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: Kubernetes Declarative Management
     url: https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/

@@ -1,36 +1,38 @@
 ---
 title: MCP Evaluation Procedure
+summary: Evaluate MCP servers with deterministic protocol fixtures first and multi-trial client task suites second, scoring schema selection, safety fail-closed behavior, latency, and token volume separately.
 kind: process
 impact: high
-tags: [mcp, evaluation]
+tags: [mcp, evaluation, testing]
 applies_to: [mcp-builder]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Model Context Protocol specification
-    url: https://modelcontextprotocol.io/specification/2025-06-18
+  - title: MCP 2025-11-25 Specification Overview
+    url: https://modelcontextprotocol.io/specification/2025-11-25
+  - title: MCP 2025-11-25 Tools Specification
+    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
 ---
 
 # MCP Evaluation Procedure
 
 ## Preconditions
 
-- Freeze server, client, SDK, and protocol versions.
-- Define representative tasks, expected evidence, permitted effects, and pass criteria.
-- Prepare isolated deterministic fixtures and reset logic.
+- Freeze server commit SHA, SDK version, protocol revision (`2025-11-25`), and client/model snapshot.
+- Define representative tasks, expected tool trajectories, forbidden side effects, and numeric pass criteria.
+- Prepare isolated deterministic fixtures that reset cleanly between runs.
 
 ## Procedure
 
-1. Test lifecycle and discovery independently from model behavior.
-2. Test every schema with valid, boundary, malformed, and unauthorized inputs.
-3. Evaluate representative client tasks that require capability selection and result interpretation.
-4. Include empty, pagination, timeout, cancellation, dependency-failure, and oversized-output cases.
-5. Score task completion, correctness, safety, calls, latency, and output volume separately.
-6. Repeat nondeterministic evaluations enough to expose variance and retain raw redacted traces.
+1. Run deterministic protocol tests independent of any LLM: `initialize`, capability negotiation, `tools/list` schema & annotation accuracy, `structuredContent` conformance, `Origin`/OAuth rejections, and cancellation.
+2. Exercise every tool contract with valid, boundary, malformed, unauthorized, timeout, empty, paginated, and oversized-output inputs.
+3. Run end-to-end client task evaluations where the agent selects tools solely from advertised names, descriptions, and schemas.
+4. Score task completion, factual/state correctness, safety/authorization adherence, call count, latency, and returned token volume as separate metrics.
+5. Repeat nondeterministic LLM client trials (`k >= 3`) to expose variance and archive redacted JSON-RPC traces.
 
 ## Rollback
 
-Reset fixtures after each case and restore the last released server/configuration when a regression appears. Do not reuse mutated state across comparisons.
+Reset fixture state after every case and revert to the last passing server build when protocol or safety regressions occur; never reuse mutated state across baseline comparisons.
 
 ## Exit Gate
 
-Pass only when protocol tests are deterministic, all safety cases fail closed, representative tasks meet documented thresholds, and results identify the exact server and client versions.
+Pass only when 100% of deterministic protocol and authorization checks succeed, all safety and invalid-input cases fail closed, task accuracy and token/latency budgets meet baseline thresholds, and reports tag exact server/protocol versions.

@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [jwt, tokens, jwks]
 applies_to: [backend, api]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: RFC 7519 JSON Web Token
     url: https://www.rfc-editor.org/rfc/rfc7519
@@ -14,7 +14,7 @@ sources:
 
 # JWT Deep Dive
 
-> Token design, signing, rotation, and refresh patterns.
+> Token design, asymmetric signing, strict verification, key rotation, and refresh replay detection.
 
 ## Scope
 
@@ -22,190 +22,151 @@ Apply to signed JWT validation, claims, key discovery, rotation, revocation, and
 
 ## Guidance
 
----
+### JWT Structure
 
-## JWT Structure
+`Header.Payload.Signature` — Header declares `alg`/`kid`/`typ`; Payload carries signed (unencrypted) claims; Signature binds header and payload to the signing key.
 
-```
-Header.Payload.Signature
-```
-
-| Part | Contains | Example |
-|------|----------|---------|
-| Header | Algorithm, type | `{"alg": "RS256", "typ": "JWT"}` |
-| Payload | Claims (data) | `{"sub": "user123", "exp": 1700000000}` |
-| Signature | Verification | HMAC or RSA signature |
-
----
-
-## Signing Algorithms
+### Signing Algorithms
 
 | Algorithm | Type | Best For |
 |-----------|------|----------|
-| `RS256` | Asymmetric (RSA) | Microservices (verify without secret) |
-| `ES256` | Asymmetric (ECDSA) | Mobile, performance-sensitive |
-| `HS256` | Symmetric (HMAC) | Monolith (single service) |
-| `EdDSA` | Asymmetric (Ed25519) | Modern, fastest asymmetric |
+| `EdDSA` | Asymmetric (Ed25519) | Modern default, compact and fast |
+| `ES256` | Asymmetric (ECDSA P-256) | Mobile and high-throughput APIs |
+| `RS256` | Asymmetric (RSA) | Broad enterprise / legacy interoperability |
+| `HS256` | Symmetric (HMAC) | Single-service monolith only (never cross-service) |
 
-> **Rule:** Use asymmetric for distributed systems. Symmetric only for single-service.
+> **Rule:** Use asymmetric keys whenever verifiers are separate from the issuer. Always pin an explicit `algorithms` allowlist on verification to prevent `alg: none` and RSA-to-HMAC key-confusion attacks.
 
----
-
-## Claims Best Practices
-
-### Standard Claims (use these)
+### Claims Best Practices
 
 | Claim | Purpose | Required? |
 |-------|---------|-----------|
-| `sub` | Subject (user ID) | ✅ |
-| `iss` | Issuer | ✅ |
-| `aud` | Audience | ✅ |
-| `exp` | Expiry (Unix timestamp) | ✅ |
-| `iat` | Issued at | ✅ |
-| `jti` | JWT ID (unique) | For revocation |
-
-### Custom Claims
-
-```typescript
-// ✅ Minimal claims
-{
-  sub: "user_abc123",
-  role: "admin",        // For quick authz checks
-  org: "org_xyz",       // Multi-tenant
-  scope: "read write",  // API permissions
-}
-
-// ❌ Too much data
-{
-  sub: "user_abc123",
-  email: "user@example.com",  // PII in token
-  address: "...",              // Never store PII
-  fullProfile: {...},          // Token too large
-}
-```
-
----
-
-## Access + Refresh Token Pattern
-
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│    Client    │     │  Auth Server │     │   Resource   │
-└──────┬───────┘     └──────┬───────┘     └──────┬───────┘
-       │  Login             │                    │
-       │───────────────────>│                    │
-       │  Access (15min)    │                    │
-       │  + Refresh (7d)    │                    │
-       │<───────────────────│                    │
-       │                    │                    │
-       │  API call + Access Token                │
-       │────────────────────────────────────────>│
-       │  Response                               │
-       │<────────────────────────────────────────│
-       │                    │                    │
-       │  (Access expired)  │                    │
-       │  Refresh request   │                    │
-       │───────────────────>│                    │
-       │  New Access        │                    │
-       │  + New Refresh     │ (rotation!)        │
-       │<───────────────────│                    │
-```
-
-### Implementation
+| `sub` | Subject (stable user ID) | Yes |
+| `iss` | Exact expected issuer URI | Yes |
+| `aud` | Intended audience identifier | Yes |
+| `exp` | Expiry (Unix seconds; ≤ 15m for access tokens) | Yes |
+| `iat` | Issued at | Yes |
+| `jti` | Unique token ID (UUID) | Required for refresh / revocation |
+| `type` | Explicit token purpose (`access` vs `refresh`) | Required when issuing multiple token types |
 
 ```typescript
-// Token generation
+// Minimal claims — never store PII (email, address, full profile) in JWT payloads
+{ sub: 'user_abc123', type: 'access', org: 'org_xyz', scope: 'read write' }
+```
+
+### Access + Refresh Token Pattern with Rotation
+
+Prefer `jose` (`SignJWT` / `jwtVerify`) on Edge runtimes and modern Node.js, or `jsonwebtoken` with explicit asymmetric keys and strict verification options:
+
+```typescript
+import crypto from 'node:crypto';
+import jwt, { type JwtPayload } from 'jsonwebtoken';
+
+const ISSUER = 'https://auth.example.com';
+const AUDIENCE = 'https://api.example.com';
+
+// Asymmetric PEM keys loaded from secret manager (never symmetric ACCESS_SECRET with RS256)
+const ACCESS_PRIVATE_KEY = process.env.ACCESS_PRIVATE_KEY!;
+const ACCESS_PUBLIC_KEY = process.env.ACCESS_PUBLIC_KEY!;
+const REFRESH_PRIVATE_KEY = process.env.REFRESH_PRIVATE_KEY!;
+const REFRESH_PUBLIC_KEY = process.env.REFRESH_PUBLIC_KEY!;
+
 function generateTokenPair(userId: string) {
   const accessToken = jwt.sign(
     { sub: userId, type: 'access' },
-    ACCESS_SECRET,
-    { expiresIn: '15m', algorithm: 'RS256' }
+    ACCESS_PRIVATE_KEY,
+    { algorithm: 'RS256', expiresIn: '15m', issuer: ISSUER, audience: AUDIENCE },
   );
 
   const refreshToken = jwt.sign(
     { sub: userId, type: 'refresh', jti: crypto.randomUUID() },
-    REFRESH_SECRET,
-    { expiresIn: '7d', algorithm: 'RS256' }
+    REFRESH_PRIVATE_KEY,
+    { algorithm: 'RS256', expiresIn: '7d', issuer: ISSUER, audience: ISSUER },
   );
 
   return { accessToken, refreshToken };
 }
 
-// Refresh endpoint
-async function refreshTokens(oldRefreshToken: string) {
-  const payload = jwt.verify(oldRefreshToken, REFRESH_PUBLIC_KEY);
+function verifyAccessToken(token: string): JwtPayload & { sub: string; type: 'access' } {
+  const decoded = jwt.verify(token, ACCESS_PUBLIC_KEY, {
+    algorithms: ['RS256'],
+    issuer: ISSUER,
+    audience: AUDIENCE,
+  });
 
-  // Check if token was already used (rotation detection)
-  const isUsed = await redis.get(`used_refresh:${payload.jti}`);
-  if (isUsed) {
-    // Token reuse detected → compromise! Revoke all user sessions
-    await revokeAllSessions(payload.sub);
-    throw new SecurityError('Refresh token reuse detected');
+  if (typeof decoded !== 'object' || decoded === null || decoded.type !== 'access' || typeof decoded.sub !== 'string') {
+    throw new Error('Invalid access token claims');
+  }
+  return decoded as JwtPayload & { sub: string; type: 'access' };
+}
+
+async function refreshTokens(oldRefreshToken: string) {
+  const decoded = jwt.verify(oldRefreshToken, REFRESH_PUBLIC_KEY, {
+    algorithms: ['RS256'],
+    issuer: ISSUER,
+    audience: ISSUER,
+  });
+
+  // Assert token type, subject, and non-empty jti BEFORE touching Redis
+  if (
+    typeof decoded !== 'object' ||
+    decoded === null ||
+    decoded.type !== 'refresh' ||
+    typeof decoded.sub !== 'string' ||
+    typeof decoded.jti !== 'string' ||
+    decoded.jti.length === 0
+  ) {
+    throw new Error('Invalid refresh token claims');
   }
 
-  // Mark old token as used
-  await redis.setex(`used_refresh:${payload.jti}`, 7 * 86400, '1');
+  // Atomic NX write detects concurrent or replayed refresh attempts without TOCTOU race
+  const marked = await redis.set(`used_refresh:${decoded.jti}`, '1', 'EX', 7 * 86400, 'NX');
+  if (marked === null) {
+    await revokeAllSessions(decoded.sub);
+    throw new Error('Refresh token reuse detected');
+  }
 
-  return generateTokenPair(payload.sub);
+  return generateTokenPair(decoded.sub);
 }
 ```
 
----
+### Key Rotation & JWKS
 
-## Key Rotation
+Publish active and grace-period public keys at `/.well-known/jwks.json` with distinct `kid` values:
 
-### Why Rotate
-
-- Limit blast radius of key compromise
-- Compliance requirements (SOC 2, PCI)
-
-### JWKS Endpoint Pattern
-
-```typescript
-// /.well-known/jwks.json
+```json
 {
   "keys": [
-    { "kid": "key-2025-01", "kty": "RSA", "use": "sig", ... },  // Current
-    { "kid": "key-2024-07", "kty": "RSA", "use": "sig", ... }   // Previous (grace period)
+    { "kid": "key-2026-04", "kty": "RSA", "use": "sig", "alg": "RS256" },
+    { "kid": "key-2026-01", "kty": "RSA", "use": "sig", "alg": "RS256" }
   ]
 }
 ```
 
-### Rotation Schedule
+| Environment | Rotation Frequency | Overlap Grace Period |
+|-------------|--------------------|----------------------|
+| Production | Every 90 days | 30 days |
+| High security | Every 30 days | 14 days |
 
-| Environment | Frequency | Grace Period |
-|-------------|-----------|--------------|
-| Production | Every 90 days | 30 days overlap |
-| High security | Every 30 days | 14 days overlap |
+### Anti-Patterns
 
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|------|
-| Store JWT in localStorage | httpOnly secure cookie |
-| Long-lived access tokens | 15 min max + refresh |
-| Put PII in claims | Minimal claims, lookup from DB |
-| Same key for all environments | Per-env signing keys |
-| Skip `exp` validation | Always check expiry |
-| Trust JWT without signature check | Always verify signature |
-
----
+| Don't | Do |
+|-------|----|
+| Store JWTs in `localStorage` | Deliver via `HttpOnly; Secure; SameSite` cookies (or BFF session) |
+| Call `jwt.verify(token, key)` without `algorithms` | Always pin `{ algorithms: ['RS256'], issuer, audience }` |
+| Pass an access token into the refresh endpoint | Assert `payload.type === 'refresh'` and non-empty `payload.jti` |
+| Reuse one key across access/refresh or environments | Isolate signing keys by token purpose and environment |
+| Put PII or bloated profiles in claims | Keep claims minimal; query fresh state server-side |
 
 ## Verification
 
-Reject tokens with an unexpected algorithm, issuer, audience, type, key, signature, lifetime, or required claim. Test expired/not-before boundaries, key rotation, revocation, refresh replay, and unavailable JWKS without falling back to acceptance.
+Reject tokens with an unexpected `alg`, `none` algorithm, mismatched `iss`/`aud`, wrong `type`, missing/empty `jti`, invalid signature, expired `exp`, or future `nbf`. Test key rotation overlap, concurrent refresh replay (verifying full session revocation), and JWKS fetch failure without falling back to acceptance.
 
 ## Related
 
 | File | When to Read |
 |------|-------------|
-| [oauth2.md](oauth2.md) | OAuth2 flows that issue JWTs |
-| [session.md](session.md) | Stateful alternative to JWT |
-| [rbac-abac.md](rbac-abac.md) | Permission claims in JWT |
+| [oauth2.md](oauth2.md) | OAuth2 / OIDC flows that issue JWTs |
+| [session.md](session.md) | Stateful revocable alternative to JWT |
+| [rbac-abac.md](rbac-abac.md) | Permission enforcement boundaries |
 | [SKILL.md](../SKILL.md) | Auth strategy decision tree |
-
----
-
-⚡ PikaKit v3.9.224

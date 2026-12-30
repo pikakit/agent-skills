@@ -1,39 +1,43 @@
 ---
 title: Production Server Change Gate
+summary: Require read-only host baselines, verified PID/port ownership, graceful SIGTERM draining, non-root PID 1 container hygiene, cgroup/ulimit bounds, and managed rollback before mutating running services.
 kind: process
 impact: high
-tags: [server, operations, change-management]
+tags: [server, operations, lifecycle, containers, change-management]
 applies_to: [server-ops]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Kubernetes operating applications guidance
+  - title: Kubernetes Managing Deployments
     url: https://kubernetes.io/docs/concepts/cluster-administration/manage-deployment/
+  - title: Kubernetes Pod Lifecycle and Termination
+    url: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/
+  - title: Docker Run Reference and Init Process
+    url: https://docs.docker.com/engine/containers/run/
+  - title: Docker Container Best Practices
+    url: https://docs.docker.com/build/building/best-practices/
 ---
 
 # Production Server Change Gate
 
 ## Preconditions
 
-- Identify the exact environment, host or workload, service owner, impact window, and authorization.
-- Capture current configuration, health, capacity, dependencies, and recent changes.
-- Prepare a tested rollback with explicit success criteria.
+- Confirm exact environment, host/cluster, OS platform, workload owner, impact window, and explicit operational authorization.
+- Capture read-only baselines for readiness/liveness probes, CPU, cgroup memory headroom, `ulimit` file descriptors, disk space, listening ports, and recent changes.
+- Verify a tested rollback path and define explicit abort thresholds before mutating running services.
 
 ## Procedure
 
-1. Diagnose with read-only checks before mutation.
-2. State one hypothesis and the signal that would confirm or reject it.
-3. Back up configuration and state needed for recovery.
-4. Apply one bounded, reviewable change through the managed control plane.
-5. Observe availability, errors, latency, saturation, logs, and dependency health.
-6. Continue rollout only while health stays inside the agreed budget.
-7. Record the change, evidence, operator, and outcome.
-
-Never expose credentials in process listings or logs. Avoid unbounded recursive file operations, implicit globs, and commands whose target has not been resolved.
+1. Diagnose with read-only inspection first and state one falsifiable hypothesis with its confirming and refuting signals.
+2. Verify exact process identity (PID, command, cwd, port, start time) before stopping or signaling any process; use `.agent/scripts/auto_preview.ts` for local previews and never run indiscriminate process kills.
+3. Enforce graceful shutdown (`SIGTERM` + readiness drain + bounded timeout before `SIGKILL`), non-root container users, exec-form entrypoints with `init: true`/`tini` for `PID 1` zombie reaping, and runtime heap limits aligned below cgroup memory ceilings.
+4. Handle Windows vs. POSIX process-tree semantics explicitly so child processes never leak as orphans.
+5. Snapshot mutable configuration and apply one bounded, reviewable change through the managed control plane without exposing secrets in process argv or logs.
+6. Observe availability, error rates, latency, saturation, logs, and dependency health through the stabilization window and record operator evidence.
 
 ## Rollback
 
-Stop rollout and restore the prior artifact, configuration, traffic route, and compatible state. Escalate rather than improvising when rollback prerequisites are missing.
+Halt rollout immediately on probe failure, OOMKill loops, or SLO regression; restore the prior immutable image, configuration, traffic route, and compatible state through the control plane. Escalate instead of improvising when rollback prerequisites are missing.
 
 ## Exit Gate
 
-Pass when target health and user-facing checks meet the baseline, monitoring is stable through the observation window, configuration is persisted, and rollback remains available.
+Pass only when readiness and user-facing health checks meet baseline through the observation window, graceful termination and resource limits are verified, zero unowned processes were disturbed, configuration is persisted, and rollback remains ready.

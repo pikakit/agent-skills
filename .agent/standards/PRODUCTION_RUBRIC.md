@@ -30,7 +30,7 @@ This standard defines production-grade skill quality. It does not claim affiliat
 - Keep routing and non-negotiable behavior in `SKILL.md`.
 - Keep concern-specific guidance in `rules/` and supporting detail in `references/`.
 - Keep reference chunks at or below 16 KiB.
-- Generate a compact `AGENTS.md` manifest and full deterministic `references/AGENTS.full.md`.
+- Generate a compact `AGENTS.md` manifest linking directly to individual `rules/*.md` source files (use `compile:agents -- --emit-full` only when an offline concatenated bundle is explicitly requested).
 
 ## Release Gate
 

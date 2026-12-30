@@ -24,6 +24,7 @@ export const REVIEW_INTERVALS: Readonly<Record<GlobalRuleRisk, number>> = {
 };
 
 export type GlobalRuleRisk = 'critical' | 'high' | 'standard';
+export type GlobalRuleTrigger = 'always_on' | 'model_decision' | 'manual';
 
 export interface GlobalRuleCoordinates {
   skills: string[];
@@ -43,7 +44,7 @@ export interface GlobalRuleMetadata extends Record<string, unknown> {
   type: 'governance';
   risk_tier: GlobalRuleRisk;
   activation: 'always_on' | 'conditional';
-  trigger: 'always_on';
+  trigger: GlobalRuleTrigger;
   canonical_topics: string[];
   applies_to: string[];
   coordinates_with: GlobalRuleCoordinates;

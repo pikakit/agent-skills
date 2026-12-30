@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [sessions, cookies, revocation]
 applies_to: [web, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP Session Management Cheat Sheet
     url: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
@@ -12,7 +12,7 @@ sources:
 
 # Session Management
 
-> Cookie-based sessions, Redis store, stateless vs stateful trade-offs.
+> Cookie-based sessions, Redis store, fixation defense, and `O(k)` per-user revocation.
 
 ## Scope
 
@@ -20,43 +20,40 @@ Apply to session identifiers, cookies, fixation prevention, renewal, idle/absolu
 
 ## Guidance
 
----
-
-## Stateless vs Stateful
+### Stateless vs Stateful
 
 | Aspect | Stateless (JWT) | Stateful (Session) |
-|--------|-----------------|-------------------|
-| Storage | Token contains data | Server stores data |
-| Scalability | ✅ No shared state | ⚠️ Needs shared store |
-| Revocation | ❌ Hard (need blocklist) | ✅ Delete from store |
-| Size | Can grow large | Fixed session ID |
-| Best for | Microservices, API | Traditional web SSR |
-
-### Hybrid Approach (Recommended)
-
-```
-Use JWT for access (short-lived, stateless)
-+ Session-based refresh (stateful, revocable in Redis)
-```
-
----
-
-## Cookie-Based Session
+|--------|-----------------|--------------------|
+| Storage | Signed claims in token | Opaque ID -> server store |
+| Scalability | No shared lookup on read | Shared store (Redis) |
+| Revocation | Requires blocklist / short TTL | Immediate delete from store |
+| Best for | Service-to-service / federated API | First-party web SSR and BFF apps |
 
 ### Secure Cookie Configuration
 
 ```typescript
+import { RedisStore } from 'connect-redis';
+import session from 'express-session';
+import { createClient } from 'redis';
+
+if (!process.env.REDIS_URL || !process.env.SESSION_SECRET) {
+  throw new Error('REDIS_URL and SESSION_SECRET must be configured');
+}
+
+const redisClient = createClient({ url: process.env.REDIS_URL });
+await redisClient.connect();
+
 app.use(session({
-  name: '__session',                    // Avoid default 'connect.sid'
+  store: new RedisStore({ client: redisClient, prefix: 'sess:' }),
+  name: '__Host-session', // Origin-bound: requires Secure, Path=/, no Domain
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
   cookie: {
-    httpOnly: true,                     // No JS access
-    secure: true,                       // HTTPS only
-    sameSite: 'lax',                    // CSRF protection
-    maxAge: 24 * 60 * 60 * 1000,       // 24 hours
-    domain: '.example.com',            // Cross-subdomain if needed
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: 24 * 60 * 60 * 1000, // 24h absolute ceiling
     path: '/',
   },
 }));
@@ -64,133 +61,109 @@ app.use(session({
 
 ### Cookie Security Flags
 
-| Flag | Purpose | Always Set? |
+| Flag | Purpose | Requirement |
 |------|---------|-------------|
-| `httpOnly` | Prevent XSS token theft | ✅ |
-| `secure` | HTTPS only | ✅ (prod) |
-| `sameSite: lax` | Basic CSRF protection | ✅ |
-| `sameSite: strict` | Full CSRF protection | For sensitive ops |
-| `__Host-` prefix | Origin-bound | High security |
-
----
-
-## Redis Session Store
-
-### Why Redis
-
-| Feature | Benefit |
-|---------|---------|
-| In-memory speed | < 1ms session lookup |
-| TTL support | Automatic expiry |
-| Cluster support | Horizontal scaling |
-| Pub/Sub | Session invalidation across nodes |
-
-### Setup
-
-```typescript
-import RedisStore from 'connect-redis';
-import { createClient } from 'redis';
-
-const redisClient = createClient({ url: process.env.REDIS_URL });
-await redisClient.connect();
-
-app.use(session({
-  store: new RedisStore({ client: redisClient }),
-  secret: process.env.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
-}));
-```
+| `httpOnly` | Blocks JavaScript (`document.cookie`) theft via XSS | Always |
+| `secure` | Restricts transmission to HTTPS | Always in production |
+| `sameSite: lax` | Baseline CSRF mitigation on top-level navigation | Minimum default |
+| `sameSite: strict` | Strict CSRF isolation | High-value / admin portals |
+| `__Host-` prefix | Prevents subdomain cookie-tossing (`Secure`, `Path=/`, no `Domain`) | Recommended default |
 
 ### Session Data Structure
 
+Keep session payloads minimal (`userId`, `role`, `orgId`, `loginAt`, `lastActiveAt`). Enforce both an **idle timeout** (e.g., 30 min) and an **absolute timeout** (e.g., 24 h) in middleware.
+
+### Session Lifecycle & `O(k)` Revocation
+
+Never run `redis.keys('sess:*')` in production — `KEYS` blocks the single-threaded Redis event loop (`O(N)` over the entire keyspace). Maintain a per-user session index Set (`user_sessions:{userId}`) instead:
+
 ```typescript
-// Keep session data minimal
-interface SessionData {
-  userId: string;
-  role: string;
-  orgId?: string;
-  loginAt: number;
-  lastActiveAt: number;
-  // DON'T store: full user profile, preferences, cart items
+import type { Request, Response } from 'express';
+
+const SESSION_TTL_SEC = 24 * 60 * 60;
+
+function regenerateSession(req: Request): Promise<void> {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate(err => (err ? reject(err) : resolve()));
+  });
 }
-```
 
----
+function saveSession(req: Request): Promise<void> {
+  return new Promise((resolve, reject) => {
+    req.session.save(err => (err ? reject(err) : resolve()));
+  });
+}
 
-## Session Lifecycle
+function destroySession(req: Request): Promise<void> {
+  return new Promise((resolve, reject) => {
+    req.session.destroy(err => (err ? reject(err) : resolve()));
+  });
+}
 
-### Login
-
-```typescript
-async function login(req: Request) {
+async function login(req: Request, res: Response) {
   const user = await authenticate(req.body);
 
-  // Regenerate session ID (prevent fixation)
-  req.session.regenerate(() => {
-    req.session.userId = user.id;
-    req.session.role = user.role;
-    req.session.loginAt = Date.now();
-  });
+  // Rotate session ID to prevent session fixation
+  await regenerateSession(req);
+  req.session.userId = user.id;
+  req.session.role = user.role;
+  req.session.loginAt = Date.now();
+  await saveSession(req);
+
+  // Track active session ID in a per-user Set for O(k) revocation
+  const indexKey = `user_sessions:${user.id}`;
+  await redisClient.multi()
+    .sAdd(indexKey, req.sessionID)
+    .expire(indexKey, SESSION_TTL_SEC)
+    .exec();
+
+  res.status(200).json({ ok: true });
 }
-```
 
-### Logout
-
-```typescript
-async function logout(req: Request) {
+async function logout(req: Request, res: Response) {
+  const { userId } = req.session;
   const sessionId = req.sessionID;
 
-  // Destroy server-side session
-  req.session.destroy(() => {
-    // Clear cookie
-    res.clearCookie('__session');
-  });
-}
-```
-
-### Invalidate All Sessions (password change)
-
-```typescript
-async function invalidateAllSessions(userId: string) {
-  // Scan Redis for user's sessions
-  const keys = await redis.keys(`sess:*`);
-  for (const key of keys) {
-    const data = await redis.get(key);
-    if (data && JSON.parse(data).userId === userId) {
-      await redis.del(key);
-    }
+  await destroySession(req);
+  if (userId && sessionId) {
+    await redisClient.sRem(`user_sessions:${userId}`, sessionId);
   }
+  res.clearCookie('__Host-session', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' });
+  res.status(204).end();
+}
+
+// O(k) revocation on password reset, MFA change, or account compromise
+async function invalidateAllSessions(userId: string) {
+  const indexKey = `user_sessions:${userId}`;
+  const sessionIds = await redisClient.sMembers(indexKey);
+
+  const tx = redisClient.multi();
+  for (const sid of sessionIds) {
+    tx.del(`sess:${sid}`);
+  }
+  tx.del(indexKey);
+  await tx.exec();
 }
 ```
 
----
+### Session Security Checklist
 
-## Session Security Checklist
-
-- [ ] Regenerate session ID after login
-- [ ] Set `httpOnly`, `secure`, `sameSite` on cookies
-- [ ] Use Redis/Memcached for distributed sessions
-- [ ] Implement idle timeout (30 min) + absolute timeout (24h)
-- [ ] Invalidate sessions on password change
-- [ ] Log session creation/destruction for audit
-
----
+- [ ] Promisify and await `req.session.regenerate` / `destroy` with error handling
+- [ ] Enforce `httpOnly`, `secure`, `sameSite`, and `__Host-` cookie attributes
+- [ ] Enforce idle (30 min) and absolute (24 h) timeouts server-side
+- [ ] Revoke all user sessions in `O(k)` via `user_sessions:{userId}` on credential or privilege changes
+- [ ] Never call `redis.keys('*')` in request or auth paths
+- [ ] Emit redacted audit events (never log session IDs or cookie headers)
 
 ## Verification
 
-Test fixation prevention, cookie attributes, renewal, idle and absolute expiry, logout, credential-change revocation, concurrent sessions, CSRF defenses, store outage, and key rotation. Confirm logs never contain session identifiers.
+Test session fixation prevention (pre-login cookie rejected after login), cookie flags, idle and absolute expiry, logout cleanup, `O(k)` password-change revocation across multiple devices, CSRF protection, Redis outage fail-closed behavior, and log redaction.
 
 ## Related
 
 | File | When to Read |
 |------|-------------|
 | [jwt-deep.md](jwt-deep.md) | JWT as stateless alternative |
-| [oauth2.md](oauth2.md) | OAuth sessions |
-| [mfa.md](mfa.md) | MFA with sessions |
+| [oauth2.md](oauth2.md) | OAuth / OIDC federated sessions |
+| [mfa.md](mfa.md) | Step-up MFA with sessions |
 | [SKILL.md](../SKILL.md) | Auth strategy decision tree |
-
----
-
-⚡ PikaKit v3.9.224

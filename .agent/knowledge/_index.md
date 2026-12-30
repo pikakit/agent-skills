@@ -9,7 +9,7 @@ Markdown artifacts listed under **Active Knowledge** are the durable source of t
 - [ADR-001: Introduce path aliases only with resolver parity](decisions/ADR-001-path-alias.md) — proposed, not implemented
 - [ADR-002: Keep durable knowledge in reviewable Markdown](decisions/ADR-002-markdown-source-of-truth.md) — accepted, implemented
 - [ADR-003: Replace autonomous clustering with evidence-gated promotion](decisions/ADR-003-evidence-gated-promotion.md) — accepted, implemented
-- [ADR-004: Prefer a derived lexical index before SQLite FTS5](decisions/ADR-004-derived-lexical-index.md) — proposed, not implemented
+- [ADR-004: Prefer a derived lexical index before SQLite FTS5](decisions/ADR-004-derived-lexical-index.md) — accepted, implemented
 
 ### Concepts
 
@@ -51,5 +51,5 @@ No active artifacts yet. Empty categories are not counted as knowledge.
 - Secret scanning precedes every persisted evidence or knowledge write.
 - Repetition, commits, completed sessions, or model confidence never authorize promotion.
 - Accepted decisions are distinct from implemented decisions.
-- Stale, superseded, contradictory, or inapplicable artifacts are excluded from default context packs.
+- Stale volatile claims (signals, gotchas, concepts, playbooks, and unimplemented decisions), future-dated, superseded, contradictory, or inapplicable artifacts are excluded from default context packs; stale accepted+implemented decisions and verified invariants are retained with `stale: true` (`stale_durable_retained`) and surfaced as lint warnings until re-verified.
 - Index, graph, and retrieval artifacts must compile deterministically from Markdown.

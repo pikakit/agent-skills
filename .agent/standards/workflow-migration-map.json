@@ -19,12 +19,12 @@
     },
     {
       "legacy": "Problem Verification and Exit Gates",
-      "target": ".agent/workflows/references/execution-protocol.md#3-validate-fail-closed",
+      "target": ".agent/workflows/references/execution-protocol.md#6-fail-closed-verification-and-honest-rollback",
       "disposition": "IDE pseudo-tokens replaced by executable checks and explicit statuses."
     },
     {
       "legacy": "Rollback and Recovery",
-      "target": ".agent/workflows/references/execution-protocol.md#4-roll-back-by-ownership",
+      "target": ".agent/workflows/references/execution-protocol.md#6-fail-closed-verification-and-honest-rollback",
       "disposition": "Repository-wide rollback replaced by owned snapshots and recorded process or deployment identity."
     },
     {
@@ -35,7 +35,7 @@
   ],
   "workflows": [
     "api", "autopilot", "build", "chronicle", "cook", "diagnose", "fix",
-    "game", "inspect", "knowledge", "launch", "mobile", "monitor", "optimize",
+    "game", "inspect", "knowledge", "launch", "migrate", "mobile", "monitor", "optimize",
     "plan", "stage", "studio", "think", "validate"
   ]
 }

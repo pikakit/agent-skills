@@ -6,10 +6,10 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| critical | reference | [Authentication Security Review](references/AGENTS.full.md#rule-auth-patterns) | Review implemented password storage, authentication, sessions, tokens, MFA, authorization, recovery, and abuse controls. Route architecture design to `auth-patterns`; keep this rule focused on verific |
-| critical | reference | [Application Security Review Checklist](references/AGENTS.full.md#rule-checklists) | Copy relevant checklists into PLAN.md or a security report. Use the bundled knowledge/source secret scanner for automated secret detection. |
-| critical | process | [Fail-Closed Security Review Process](references/AGENTS.full.md#rule-engineering-spec) | Define the target revision, assets, trust boundaries, data classification, deployment context, applicable verification level, and authorized tools. Record tool versions and confirm secrets can be reda |
+| critical | reference | [Authentication Security Review](rules/auth-patterns.md) | Use a password-specific KDF and work factor that follow current OWASP guidance and are calibrated on deployment hardware. |
+| critical | reference | [Application Security Review Checklist](rules/checklists.md) | A01 Access Control: Deny-by-default authorization on every protected route; server-side ownership/tenant checks (BOLA/IDOR); no CORS `*` with `credentials: true`. |
+| critical | process | [Fail-Closed Security Review Process](rules/engineering-spec.md) | Map entry points, identities, privileged operations, storage, and outbound integrations. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

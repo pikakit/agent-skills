@@ -4,12 +4,12 @@ kind: process
 impact: standard
 tags: [documentation, templates, api-spec, adr, release-gate]
 applies_to: [doc-templates]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: Google Developer Documentation Style Guide
     url: https://developers.google.com/style
-  - title: W3C Documentation Guidelines
-    url: https://www.w3.org/wiki/Documentation
+  - title: W3C Manual of Style
+    url: https://www.w3.org/guide/manual-of-style/
 ---
 
 # Documentation Architecture and Quality Gate

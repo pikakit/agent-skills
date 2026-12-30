@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +24,10 @@ async function fixture(): Promise<string> {
   return root;
 }
 
+function todayIsoUtc(): string {
+  return `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+}
+
 function captureInput(overrides: Partial<CaptureInput> = {}): CaptureInput {
   return {
     id: 'SIG-001',
@@ -38,7 +42,7 @@ function captureInput(overrides: Partial<CaptureInput> = {}): CaptureInput {
     provenance: { type: 'repository_verification', refs: ['.agent/tests/cdp-modal.test.ts'] },
     confidence: 'high',
     valid_when: [{ field: 'ide', operator: 'equals', value: 'antigravity' }],
-    observed_at: '2026-09-29T00:00:00Z',
+    observed_at: todayIsoUtc(),
     review_interval_days: 180,
     ...overrides,
   };
@@ -210,4 +214,48 @@ test('unified CLI queries and builds an Antigravity context pack from validated 
   const contextJson = JSON.parse(context.stdout) as { details: { result: { text: string; byteLength: number } } };
   assert.match(contextJson.details.result.text, /SIG-001/);
   assert.ok(contextJson.details.result.byteLength <= 2048);
+});
+
+test('CLI --input - reads UTF-8 JSON from stdin for capture and retrieval without creating temp files', async () => {
+  const root = await fixture();
+  const payload = JSON.stringify(captureInput({ status: 'verified' }));
+  const captured = await captureOutput(() => runKnowledgeCli(
+    ['capture', '--input', '-', '--apply', '--format', 'json', '--root', root],
+    async () => payload,
+  ));
+  assert.equal(captured.value, 0);
+  assert.equal(captured.stderr, '');
+  const parsed = JSON.parse(captured.stdout) as { status: string; applied: boolean; details: { signal_id: string; evidence_id: string } };
+  assert.equal(parsed.status, 'passed');
+  assert.equal(parsed.applied, true);
+  assert.deepEqual(parsed.details, { signal_id: 'SIG-001', evidence_id: 'EVD-001' });
+  assert.deepEqual(await readdir(root), ['.agent']);
+  assert.match(await readFile(join(root, '.agent', 'knowledge', 'signals', 'SIG-001.md'), 'utf8'), /SIG-001/);
+  assert.match(await readFile(join(root, '.agent', 'knowledge', 'evidence', 'EVD-001.yaml'), 'utf8'), /EVD-001/);
+
+  const idePayload = JSON.stringify({
+    schema_version: '1.0.0',
+    workspace: 'fixture',
+    task: 'Fix the cdp modal selector priority',
+    language: 'typescript',
+    platform: 'windows',
+    ide: 'antigravity',
+    budget_bytes: 2048,
+  });
+  const queried = await captureOutput(() => runKnowledgeCli(
+    ['query', '--root', root, '--input=-', '--format=json'],
+    async () => idePayload,
+  ));
+  assert.equal(queried.value, 0);
+  assert.equal(queried.stderr, '');
+  const queryJson = JSON.parse(queried.stdout) as { details: { result: { selected: Array<{ id: string }> } } };
+  assert.equal(queryJson.details.result.selected[0]?.id, 'SIG-001');
+
+  const empty = await captureOutput(() => runKnowledgeCli(
+    ['capture', '--input', '-', '--root', root, '--format=json'],
+    async () => '   ',
+  ));
+  assert.equal(empty.value, 2);
+  assert.equal(empty.stderr, '');
+  assert.equal((JSON.parse(empty.stdout) as { code: string }).code, 'ERR_INPUT_READ');
 });

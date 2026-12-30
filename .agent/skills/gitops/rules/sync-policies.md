@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [gitops, reconciliation, drift]
 applies_to: [kubernetes, argocd, flux]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: Argo CD Automated Sync Policy
     url: https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/
@@ -157,7 +157,3 @@ data:
 ## Verification
 
 Test manifest diff, failed health, drift, retry exhaustion, sync windows, repository outage, controller outage, pruning preview, rollback commit, and alerts. Require explicit ownership before enabling automated pruning in production.
-
----
-
-? PikaKit v3.9.224

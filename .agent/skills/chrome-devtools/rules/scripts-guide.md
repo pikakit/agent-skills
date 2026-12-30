@@ -1,192 +1,166 @@
 ---
-"title": "All Puppeteer CLI scripts with options."
-"kind": "process"
-"impact": "standard"
-"tags":
-  - "scripts"
-  - "guide"
-"applies_to":
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://developer.chrome.com/docs/devtools/"
-    "title": "Official documentation"
+title: Chrome DevTools MCP and Puppeteer Inspection Workflows
+kind: process
+impact: standard
+tags: [chrome-devtools, mcp, puppeteer, cdp, web-vitals]
+applies_to: [web]
+last_reviewed: "2026-12-30"
+sources:
+  - title: Chrome DevTools Documentation
+    url: https://developer.chrome.com/docs/devtools/
+  - title: Puppeteer Documentation
+    url: https://pptr.dev/
+  - title: Interaction to Next Paint (INP)
+    url: https://web.dev/articles/inp
 ---
 
-# All Puppeteer CLI scripts with options.
+# Chrome DevTools MCP & Puppeteer Inspection Workflows
 
 ## Preconditions
 
-Record the current behavior, target environment, acceptance criteria, and a recoverable baseline before starting.
+Record the target URL, viewport, authentication posture, throttling profile, and acceptance criteria before capturing browser evidence. Never save unredacted `Authorization` headers, cookies, or session tokens in outputs.
 
 ## Procedure
 
-# Scripts Guide
+### 1. Preferred Path: Chrome DevTools MCP Tool Workflows
 
-> All Puppeteer CLI scripts with options.
+When a Chrome DevTools MCP server is connected, drive live inspections directly with MCP tools rather than ad-hoc shell scripts:
 
----
+| Goal | MCP Tool Sequence |
+|---|---|
+| Navigate & verify load | `navigate_page({ url })` -> verify final URL (no silent auth redirect) |
+| Discover interactive targets | `take_snapshot()` -> read ARIA tree roles, states, and element UIDs |
+| Interact semantically | `fill({ uid, value })` / `click({ uid })` -> re-run `take_snapshot()` |
+| Capture console & network | `list_console_messages({ types: ["error", "warn"] })`, `list_network_requests()` |
+| Visual evidence | `take_screenshot({ fullPage: true })` or target specific `uid` |
+| Performance & CWV trace | `performance_start_trace({ reload: true, autoStop: true })` -> inspect LCP, CLS, INP, and long tasks |
 
-## Navigation
+### 2. Self-Contained Puppeteer / CDP Script (Navigation, Console, Network, Screenshot)
 
-```bash
-# Basic navigation
-node navigate.ts --url https://example.com
+When no MCP server is attached and `puppeteer` is installed in the project, run a bounded script with deterministic waits, header redaction, and `finally` cleanup:
 
-# With timeout
-node navigate.ts --url https://slow-site.com --timeout 60000
+```typescript
+import puppeteer from 'puppeteer';
 
-# Wait strategy
-node navigate.ts --url https://example.com --wait-until networkidle2
-# Options: load, domcontentloaded, networkidle0, networkidle2
+const REDACTED_HEADERS = new Set(['authorization', 'cookie', 'set-cookie', 'x-api-key']);
 
-# Close browser when done
-node navigate.ts --url about:blank --close true
+async function inspectPage(url: string) {
+  const browser = await puppeteer.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+
+    const consoleErrors: string[] = [];
+    const failedRequests: Array<{ url: string; status: number; headers: Record<string, string> }> = [];
+
+    page.on('console', msg => {
+      if (msg.type() === 'error' || msg.type() === 'warning') {
+        consoleErrors.push(`[${msg.type()}] ${msg.text()}`);
+      }
+    });
+    page.on('pageerror', err => consoleErrors.push(`[pageerror] ${err.message}`));
+    page.on('response', res => {
+      if (res.status() >= 400) {
+        const safeHeaders = Object.fromEntries(
+          Object.entries(res.headers()).filter(([k]) => !REDACTED_HEADERS.has(k.toLowerCase())),
+        );
+        failedRequests.push({ url: res.url(), status: res.status(), headers: safeHeaders });
+      }
+    });
+
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30_000 });
+    await page.screenshot({ path: 'inspection-full.png', fullPage: true });
+
+    // Semantic interaction via Puppeteer ARIA locator (no fragile nth-child paths)
+    const submitBtn = page.locator('aria/Sign Up[role="button"]');
+    if (await submitBtn.setTimeout(2_000).waitHandle().catch(() => null)) {
+      await submitBtn.click();
+    }
+
+    // Raw CDP Accessibility tree snapshot
+    const cdp = await page.createCDPSession();
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+
+    return { finalUrl: page.url(), consoleErrors, failedRequests, axNodeCount: nodes.length };
+  } finally {
+    await browser.close();
+  }
+}
 ```
 
----
+### 3. Capturing Core Web Vitals (TTFB, FCP, LCP, CLS, INP)
 
-## Screenshot
+Collect **INP** via `PerformanceObserver` (`type: 'event'`, `durationThreshold: 16`) alongside TTFB, FCP, LCP, and CLS, then perform a real user interaction before reading metrics:
 
-```bash
-# Basic screenshot
-node screenshot.ts --url https://example.com --output ./shot.png
+```typescript
+import puppeteer from 'puppeteer';
 
-# Full page
-node screenshot.ts --url https://example.com --output ./full.png --full-page true
+async function captureWebVitals(url: string, interactionAria?: string) {
+  const browser = await puppeteer.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
 
-# Current page (no navigation)
-node screenshot.ts --output ./current.png
+    await page.evaluateOnNewDocument(() => {
+      const vitals: Record<string, number> = { cls: 0, inp: 0 };
+      (window as unknown as { __vitals: Record<string, number> }).__vitals = vitals;
 
-# Specific element
-node screenshot.ts --url https://example.com --selector ".main" --output ./element.png
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (entry.name === 'first-contentful-paint') vitals.fcp = entry.startTime;
+        }
+      }).observe({ type: 'paint', buffered: true });
 
-# Control compression
-node screenshot.ts --url https://example.com --output ./shot.png --max-size 3
-node screenshot.ts --url https://example.com --output ./shot.png --no-compress
+      new PerformanceObserver(list => {
+        const last = list.getEntries().at(-1);
+        if (last) vitals.lcp = last.startTime;
+      }).observe({ type: 'largest-contentful-paint', buffered: true });
+
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>) {
+          if (!entry.hadRecentInput) vitals.cls += entry.value ?? 0;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { interactionId?: number }>) {
+          if (entry.interactionId && entry.duration > vitals.inp) vitals.inp = entry.duration;
+        }
+      }).observe({ type: 'event', buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
+    });
+
+    await page.goto(url, { waitUntil: 'networkidle2', timeout: 30_000 });
+    if (interactionAria) {
+      await page.locator(`aria/${interactionAria}`).click();
+    }
+
+    return await page.evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      const vitals = (window as unknown as { __vitals: Record<string, number> }).__vitals;
+      return {
+        ttfb: nav ? Math.round(nav.responseStart - nav.requestStart) : null,
+        fcp: vitals.fcp ? Math.round(vitals.fcp) : null,
+        lcp: vitals.lcp ? Math.round(vitals.lcp) : null,
+        cls: Number(vitals.cls.toFixed(4)),
+        inp: Math.round(vitals.inp),
+      };
+    });
+  } finally {
+    await browser.close();
+  }
+}
 ```
 
----
-
-## Form Automation
-
-```bash
-# Fill input
-node fill.ts --selector "#email" --value "user@example.com"
-
-# Click element
-node click.ts --selector "button[type=submit]"
-
-# Wait for element
-node click.ts --selector ".modal-close" --wait true
-```
-
----
-
-## JavaScript Execution
-
-```bash
-# Simple expression
-node evaluate.ts --script "document.title"
-
-# Complex extraction
-node evaluate.ts --script "
-  Array.from(document.querySelectorAll('.item')).map(el => ({
-    title: el.querySelector('h2')?.textContent,
-    link: el.querySelector('a')?.href
-  }))
-"
-
-# Async operation
-node evaluate.ts --script "await new Promise(r => setTimeout(r, 2000))"
-```
-
----
-
-## ARIA Snapshot
-
-```bash
-# Get ARIA tree (YAML format)
-node aria-snapshot.ts --url https://example.com
-
-# Save to file
-node aria-snapshot.ts --url https://example.com --output ./snapshot.yaml
-```
-
-**Output format:**
-
-```yaml
-- banner:
-  - link "Home" [ref=e1]
-  - navigation:
-    - link "About" [ref=e2]
-    - link "Contact" [ref=e3]
-- main:
-  - heading "Welcome" [level=1]
-  - button "Sign Up" [ref=e4]
-```
-
----
-
-## Interact by Ref
-
-```bash
-# Click element
-node select-ref.ts --ref e4 --action click
-
-# Fill input
-node select-ref.ts --ref e5 --action fill --value "search query"
-
-# Get text content
-node select-ref.ts --ref e1 --action text
-
-# Screenshot element
-node select-ref.ts --ref e1 --action screenshot --output ./logo.png
-```
-
----
-
-## Console & Network
-
-```bash
-# Console messages (10 seconds)
-node console.ts --url https://example.com --duration 10000
-
-# Filter by type
-node console.ts --url https://example.com --types error,warn
-
-# Network requests
-node network.ts --url https://example.com
-
-# Find failed requests
-node network.ts --url https://example.com | jq '.requests[] | select(.response.status >= 400)'
-```
-
----
-
-## Performance
-
-```bash
-# Core Web Vitals
-node performance.ts --url https://example.com | jq '.vitals'
-
-# Output: { FCP, LCP, CLS, TTFB }
-```
-
----
-
-## 🔗 Related
+### Related
 
 | File | When to Read |
 |------|-------------|
-| [aria-snapshot.md](aria-snapshot.md) | ARIA tree format for element discovery |
-| [engineering-spec.md](production-gates.md) | Full contracts and architecture |
-| [SKILL.md](../SKILL.md) | Quick reference and error taxonomy |
+| [aria-snapshot.md](aria-snapshot.md) | ARIA accessibility tree notation and semantic targeting |
+| [SKILL.md](../SKILL.md) | Core inspection loop and LLM red flags |
 
 ## Rollback
 
-Restore the recorded baseline if a required command errors, evidence becomes inconclusive, or the change introduces a regression.
+Close any spawned headless browser instances, remove temporary inspection screenshots or traces containing environment state, and restore the target baseline before retrying.
 
 ## Exit Gate
 
-Complete only with fresh, reproducible evidence for the intended behavior and all relevant project checks passing.
+Complete only with reproducible console, network, ARIA, or Web Vitals evidence captured against the intended URL (confirming no unintended auth/error redirect) and all sensitive headers redacted.

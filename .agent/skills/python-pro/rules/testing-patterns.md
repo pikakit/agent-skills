@@ -1,227 +1,85 @@
 ---
-title: Python Testing Patterns
+title: Python Testing Patterns with pytest and ASGI
+summary: Test Python services with pytest, isolated fixtures, httpx ASGITransport for FastAPI, dependency_overrides cleanup, and boundary-only mocking under uv run pytest.
 kind: reference
 impact: high
-tags: [python, testing, reliability]
+tags: [python, testing, pytest, reliability]
 applies_to: [python, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Python unittest Documentation
+  - title: Python unittest.mock Documentation
     url: https://docs.python.org/3/library/unittest.html
   - title: pytest Documentation
     url: https://docs.pytest.org/en/stable/
 ---
 
-# Python Testing Patterns
-
-> pytest for everything. Fixtures for setup. Mock at boundaries. Test behavior, not implementation.
-
-## Scope
-
-Apply to unit, integration, contract, async, and end-to-end testing with isolated fixtures and deterministic CI execution.
+# Python Testing Patterns with pytest and ASGI
 
 ## Guidance
 
----
+### 1. Testing Layers
 
-## Testing Strategy
+| Layer | Focus | Tools |
+|---|---|---|
+| **Unit** | Pure domain rules, parsers, state transitions | `pytest` |
+| **Integration** | ASGI routes, validation, DI, real test DB transactions | `pytest` + `httpx.AsyncClient(transport=ASGITransport(app=app))` |
+| **Contract / E2E** | Migrations, auth, external HTTP fakes (`respx`), shutdown | `pytest` + isolated DB container |
 
-| Type | Purpose | Tools | Speed |
-|------|---------|-------|:-----:|
-| **Unit** | Business logic / services | pytest | ⚡ Fast |
-| **Integration** | API endpoints + DB | pytest + httpx/TestClient | 🔄 Medium |
-| **E2E** | Full workflows | pytest + real DB | 🐢 Slow |
+### 2. FastAPI ASGI Integration Pattern (Clean Override Teardown)
 
----
-
-## FastAPI Testing
+Always clear `app.dependency_overrides` inside fixture teardown so overrides never bleed across test modules:
 
 ```python
+from collections.abc import AsyncGenerator
 import pytest
-from httpx import AsyncClient, ASGITransport
-from app.main import app
-from app.dependencies import get_db
-
-# Override database dependency for tests
-async def get_test_db():
-    async with test_session_maker() as session:
-        yield session
-
-app.dependency_overrides[get_db] = get_test_db
-
-@pytest.mark.asyncio
-async def test_create_user():
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/v1/users/", json={
-            "email": "test@example.com",
-            "name": "Test User",
-        })
-    assert response.status_code == 201
-    data = response.json()
-    assert data["email"] == "test@example.com"
-    assert "id" in data
-
-@pytest.mark.asyncio
-async def test_get_user_not_found():
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/api/v1/users/99999")
-    assert response.status_code == 404
-    assert response.json()["error"] == "NOT_FOUND"
-```
-
----
-
-## Django Testing
-
-```python
-from django.test import TestCase
-from rest_framework.test import APIClient
-
-class UserAPITest(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.user = User.objects.create_user(
-            email="test@test.com", password="testpass123"
-        )
-
-    def test_list_users(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.get("/api/users/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 1)
-
-    def test_create_user_unauthenticated(self):
-        response = self.client.post("/api/users/", {"email": "new@test.com"})
-        self.assertEqual(response.status_code, 401)
-```
-
----
-
-## Fixtures (conftest.py)
-
-```python
-# tests/conftest.py
-import pytest
-from app.models import User
+from httpx import ASGITransport, AsyncClient
+from myapp.dependencies import get_db
+from myapp.main import app
 
 @pytest.fixture
-def sample_user(db) -> User:
-    """Create a test user — available to all tests."""
-    return User.objects.create(
-        email="fixture@test.com",
-        name="Fixture User",
-    )
+async def client(test_session) -> AsyncGenerator[AsyncClient, None]:
+    async def override_db():
+        yield test_session
 
-@pytest.fixture
-def auth_client(sample_user) -> APIClient:
-    """Authenticated API client."""
-    client = APIClient()
-    client.force_authenticate(user=sample_user)
-    return client
-
-@pytest.fixture
-async def async_client() -> AsyncClient:
-    """Async client for FastAPI."""
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        yield client
-```
-
----
-
-## Mocking
-
-```python
-from unittest.mock import AsyncMock, patch
-
-@pytest.mark.asyncio
-async def test_send_email_on_signup():
-    """Mock external services at boundaries."""
-    with patch("app.services.email.send_welcome_email", new_callable=AsyncMock) as mock_email:
+    app.dependency_overrides[get_db] = override_db
+    try:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            await client.post("/api/v1/users/", json={
-                "email": "new@test.com",
-                "name": "New User",
-            })
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
 
-        mock_email.assert_called_once_with("new@test.com", "New User")
+async def test_create_user_and_not_found(client: AsyncClient) -> None:
+    created = await client.post("/api/v1/users/", json={"email": "a@example.com", "name": "Ada"})
+    assert created.status_code == 201
+    assert created.json()["email"] == "a@example.com"
 
-@pytest.mark.asyncio
-async def test_external_api_failure():
-    """Test error handling when external service fails."""
-    with patch("app.services.payment.charge", side_effect=Exception("Payment failed")):
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/api/v1/orders/", json={"amount": 100})
-        assert response.status_code == 500
+    missing = await client.get("/api/v1/users/99999")
+    assert missing.status_code == 404
 ```
 
----
+### 3. Boundary-Only Mocking and `pyproject.toml` Config
 
-## Test Configuration
+Mock only external I/O boundaries (third-party payment/email APIs, clocks) with `AsyncMock` or `respx`, never internal service methods under test.
 
 ```toml
-# pyproject.toml
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-python_files = "test_*.py"
-python_functions = "test_*"
 addopts = "-v --tb=short --strict-markers"
 markers = [
-    "slow: marks tests as slow",
-    "integration: marks integration tests",
+    "slow: long-running tests",
+    "integration: tests requiring database or external fixtures",
 ]
-
-[tool.coverage.run]
-source = ["app"]
-omit = ["tests/*", "*/migrations/*"]
-
-[tool.coverage.report]
-fail_under = 80
-show_missing = true
 ```
 
-```bash
-# Run tests
-pytest                          # All tests
-pytest -x                       # Stop on first failure
-pytest -k "test_user"           # Filter by name
-pytest --cov=app --cov-report=html  # With coverage
-pytest -m "not slow"            # Skip slow tests
-```
+Run deterministically via `uv run pytest`, `uv run pytest -x`, or `uv run pytest -m "not slow"`.
 
----
+### 4. Anti-Patterns
 
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Test implementation details | Test behavior (inputs → outputs) |
-| Mock everything | Mock only boundaries (DB, APIs, email) |
-| Share state between tests | Each test is independent |
-| Skip error path tests | Test both success AND failure |
-| Use coverage as the only quality signal | Set a justified project threshold and cover critical behavior |
-| Use `print()` for debugging | Use `pytest --pdb` or `breakpoint()` |
-
----
-
-## Verification
-
-Run suites from a clean environment with deterministic seeds, bounded timeouts, isolated data, and explicit async configuration. Fail CI on collection errors, warnings designated by policy, flaky retries, or unavailable required suites.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [fastapi-patterns.md](fastapi-patterns.md) | FastAPI patterns |
-| [django-patterns.md](django-patterns.md) | Django patterns |
-| [async-patterns.md](async-patterns.md) | Testing async code |
-| [type-hints.md](type-hints.md) | Typed test fixtures |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| Mutate `app.dependency_overrides` globally without cleanup | Scope overrides in a `try/finally` fixture |
+| Call FastAPI route functions directly (bypasses Pydantic/DI) | Exercise routes through `ASGITransport` |
+| Mock every internal class | Mock only external network/clock boundaries |
+| Share mutable database rows across tests | Roll back per-test transaction or isolate fixtures |

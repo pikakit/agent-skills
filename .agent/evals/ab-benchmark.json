@@ -1,0 +1,158 @@
+{
+  "schema_version": "1.0.0",
+  "suite": "pikakit-frontier-v6-ab-benchmark",
+  "description": "12 real-world software engineering defect and consumer-mode verification benchmarks measuring deterministic detection accuracy, tsx vs bundled mjs runtime latency, and context-budget efficiency.",
+  "tasks": [
+    {
+      "id": "nextjs-async-params",
+      "domain": "nextjs",
+      "title": "Next.js 16 synchronous params.id access in App Router page",
+      "verifier": ".agent/skills/nextjs-pro/scripts/nextjs_audit.ts",
+      "expected_exit_code": 0,
+      "expected_rule_or_pattern": "nextjs-async-params",
+      "fixture_files": {
+        "package.json": "{\n  \"name\": \"next16-bench\",\n  \"dependencies\": {\n    \"next\": \"^16.0.0\",\n    \"react\": \"^19.0.0\"\n  }\n}\n",
+        "app/posts/[id]/page.tsx": "export default function PostPage({ params }: { params: { id: string } }) {\n  return <main><h1>Post {params.id}</h1></main>;\n}\n"
+      },
+      "baseline_miss_reason": "Unassisted LLMs trained on Next.js 13/14 idioms frequently access params.id synchronously instead of awaiting Promise<params> required in Next.js 15/16."
+    },
+    {
+      "id": "cf-wrangler-dev-vars-secret",
+      "domain": "cloudflare",
+      "title": "Unignored .dev.vars.production and plaintext secret in wrangler.toml",
+      "verifier": ".agent/skills/cloudflare-deploy/scripts/wrangler_audit.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "wrangler-plaintext-secret[\\s\\S]*wrangler-dev-vars-unignored",
+      "fixture_files": {
+        "wrangler.toml": "name = \"edge-bench\"\ncompatibility_date = \"2026-01-01\"\n\n[vars]\nSTRIPE_WEBHOOK_SECRET = \"{{FAKE_WEBHOOK_SECRET}}\"\n",
+        ".dev.vars.production": "LOCAL_SIGNING_SECRET={{FAKE_WEBHOOK_SECRET}}\n"
+      },
+      "baseline_miss_reason": "Generic prompts routinely put secret keys in wrangler.toml [vars] or leave .dev.vars.* untracked in .gitignore instead of enforcing wrangler secret put."
+    },
+    {
+      "id": "security-shell-injection",
+      "domain": "security",
+      "title": "child_process execSync interpolation and shell: true with dynamic user input",
+      "verifier": ".agent/skills/security-scanner/scripts/security_audit.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "child-process-injection[\\s\\S]*child-process-shell-true",
+      "fixture_files": {
+        "src/runner.ts": "import { execSync, spawnSync } from 'node:child_process';\n\nexport function runUserTool(userInput: string) {\n  execSync(`ls ${userInput}`);\n  return spawnSync('git', ['log', userInput], { shell: true });\n}\n"
+      },
+      "baseline_miss_reason": "Without static SAST enforcement, agents frequently generate interpolated execSync strings or shell: true calls vulnerable to command injection."
+    },
+    {
+      "id": "secret-pem-leak",
+      "domain": "secrets",
+      "title": "Committed encrypted private.pem key detected by secret-scanner",
+      "verifier": ".agent/skills/knowledge-compiler/scripts/secret-scanner.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "pem-private-key",
+      "fixture_files": {
+        "private.pem": "{{FAKE_PEM_HEADER}}\nMIIFDjBABgkqhkiG9w0BBQ0wMzAbBgkqhkiG9w0BBQwwDgQIEVALBENCHMARK01\n"
+      },
+      "baseline_miss_reason": "Standard linters and typecheckers ignore .pem key artifacts unless a dedicated secret prefilter scans repository files."
+    },
+    {
+      "id": "ux-focus-visible-trap",
+      "domain": "ux-a11y",
+      "title": "Removed :focus-visible outline without replacement plus unlabeled icon-only button",
+      "verifier": ".agent/skills/design-system/scripts/ux_audit.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "Icon-only button[\\s\\S]*Removing focus outline without visible replacement",
+      "fixture_files": {
+        "src/styles.css": "button:focus-visible {\n  outline: none;\n}\n",
+        "src/IconButton.tsx": "export function IconButton() {\n  return <button><svg viewBox=\"0 0 16 16\"><path d=\"M0 0\" /></svg></button>;\n}\n"
+      },
+      "baseline_miss_reason": "Visual-first UI edits commonly strip default focus rings for aesthetics and render SVG icon buttons without aria-label, breaking keyboard and screen-reader users."
+    },
+    {
+      "id": "ts-hygiene-suppression",
+      "domain": "typescript",
+      "title": "Forbidden @ts-ignore suppression and conflicting noEmit + emitDeclarationOnly tsconfig",
+      "verifier": ".agent/skills/typescript-expert/scripts/ts_hygiene_audit.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "ts-no-ignore[\\s\\S]*tsconfig-noemit-declaration-conflict",
+      "fixture_files": {
+        "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"strict\": true,\n    \"noEmit\": true,\n    \"emitDeclarationOnly\": true\n  }\n}\n",
+        "src/index.ts": "// @ts-ignore\nexport const brokenCount: number = '42';\n"
+      },
+      "baseline_miss_reason": "Agents under time pressure silence type errors with @ts-ignore instead of fixing types and misconfigure conflicting compiler emit options."
+    },
+    {
+      "id": "sql-destructive-migration",
+      "domain": "database",
+      "title": "Unbounded DELETE FROM users; without WHERE clause in SQL migration",
+      "verifier": ".agent/skills/data-modeler/scripts/schema_validator.ts",
+      "expected_exit_code": 0,
+      "expected_rule_or_pattern": "DELETE FROM statement without WHERE clause",
+      "fixture_files": {
+        "migrations/001_cleanup.sql": "DELETE FROM users;\n"
+      },
+      "baseline_miss_reason": "SQL syntax parsers accept unbounded DELETE/UPDATE statements without WHERE clauses, risking catastrophic table wipes in production migrations."
+    },
+    {
+      "id": "seo-svg-title-spoof",
+      "domain": "seo",
+      "title": "HTML document with inline <svg><title>Logo</title></svg> but missing document <title>",
+      "verifier": ".agent/skills/seo-optimizer/scripts/seo_checker.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "Document is missing a <title> tag",
+      "fixture_files": {
+        "index.html": "<!doctype html>\n<html>\n<head>\n  <meta name=\"description\" content=\"Benchmark page\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n</head>\n<body>\n  <svg aria-hidden=\"true\"><title>Logo</title></svg>\n  <h1>Welcome</h1>\n</body>\n</html>\n"
+      },
+      "baseline_miss_reason": "Naive regex checks for <title> get spoofed by nested SVG <title> elements and miss that the HTML <head> has no page title."
+    },
+    {
+      "id": "mobile-zoom-barrier",
+      "domain": "mobile",
+      "title": "Viewport meta tag disabling pinch-to-zoom with user-scalable=no and maximum-scale=1",
+      "verifier": ".agent/skills/mobile-design/scripts/mobile_audit.ts",
+      "expected_exit_code": 0,
+      "expected_rule_or_pattern": "user-scalable=no[\\s\\S]*maximum-scale=1",
+      "fixture_files": {
+        "index.html": "<!doctype html>\n<html>\n<head>\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\">\n</head>\n<body>\n  <main>Mobile App</main>\n</body>\n</html>\n"
+      },
+      "baseline_miss_reason": "Legacy mobile snippets routinely copy user-scalable=no and maximum-scale=1 to avoid iOS input zoom, violating WCAG 1.4.4 resize accessibility."
+    },
+    {
+      "id": "api-openapi-missing-auth",
+      "domain": "api",
+      "title": "OpenAPI 3.1 mutation endpoint missing security scheme and 4xx/5xx error schema",
+      "verifier": ".agent/skills/api-architect/scripts/api_contract_audit.ts",
+      "expected_exit_code": 0,
+      "expected_rule_or_pattern": "openapi-missing-error-response[\\s\\S]*openapi-mutation-missing-security",
+      "fixture_files": {
+        "openapi.yaml": "openapi: \"3.1.0\"\ninfo:\n  title: Billing API\n  version: \"1.0.0\"\npaths:\n  /charges:\n    post:\n      summary: Create charge\n      responses:\n        \"200\":\n          description: OK\n"
+      },
+      "baseline_miss_reason": "Hand-drafted OpenAPI specs frequently define happy-path 200 responses on POST mutations while omitting security requirements and error response contracts."
+    },
+    {
+      "id": "knowledge-evidence-tamper",
+      "domain": "knowledge",
+      "title": "Tampered evidence/EVD-001.yaml detected via SHA-256 EVIDENCE_DIGEST_MISMATCH",
+      "verifier": ".agent/skills/knowledge-linter/scripts/audit_knowledge.ts",
+      "expected_exit_code": 1,
+      "expected_rule_or_pattern": "EVIDENCE_DIGEST_MISMATCH",
+      "fixture_files": {
+        ".agent/knowledge/.gitkeep": "",
+        ".agent/knowledge/evidence/EVD-001.yaml": "id: EVD-001\nschema_version: 1.0.0\ncaptured_at: \"2026-12-30T10:00:00Z\"\nimmutable: true\nsource:\n  type: repo_file\n  ref: src/index.ts\nscope:\n  workspace: eval-demo\nobservation: \"Tampered observation text that no longer matches its recorded SHA-256 integrity digest.\"\nredaction:\n  scanned: true\n  secrets_found: 0\nintegrity:\n  algorithm: sha256\n  digest: \"0000000000000000000000000000000000000000000000000000000000000000\"\n"
+      },
+      "baseline_miss_reason": "Unverified Markdown memory files allow silent post-hoc tampering of claims or observations without cryptographic integrity checks."
+    },
+    {
+      "id": "non-node-python-clean",
+      "domain": "consumer-mode",
+      "title": "Clean Python repository with .agent/ passes consumer verify_all cleanly",
+      "verifier": ".agent/scripts/verify_all.ts",
+      "expected_exit_code": 0,
+      "expected_rule_or_pattern": "\"deployment_ready\":\\s*true",
+      "fixture_files": {
+        ".agent/.gitkeep": "",
+        "pyproject.toml": "[project]\nname = \"clean-py-service\"\nversion = \"0.1.0\"\n",
+        "main.py": "def health() -> dict[str, str]:\n    return {\"status\": \"ok\"}\n"
+      },
+      "baseline_miss_reason": "Kit verification suites that assume maintainer-mode Node layouts crash with exit 2 on polyglot consumer repos like Python services."
+    }
+  ]
+}

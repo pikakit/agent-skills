@@ -14,39 +14,48 @@ metadata:
   coordinates_with: ["e2e-automation","perf-optimizer","debug-pro"]
   capabilities: ["capture browser evidence","diagnose network and runtime failures","inspect accessibility state"]
   platforms: ["web"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 365
 ---
 
-# chrome-devtools
+# Chrome DevTools
 
-## Operating contract
+Diagnose live web applications from direct browser evidence — console errors, network waterfalls, computed DOM/CSS state, ARIA accessibility trees, and Core Web Vitals traces — rather than guessing from source code.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Core Inspection Loop
 
-## Workflow
+1. **Reproduce on live target**: Confirm exact URL, viewport, auth state, and network/CPU throttling; verify the page did not silently redirect to a login or error shell.
+2. **Capture Console & Network first**: Collect `error`/`warn` console logs, uncaught promise rejections, HTTP ≥ 400 responses, failed CORS preflights, blocked mixed content, and slow waterfall segments.
+3. **Inspect ARIA Tree & Computed Styles**: Prefer semantic ARIA snapshots (`role`, accessible name, `[ref=eN]`, `[expanded]`, `[disabled]`) over brittle CSS paths; inspect computed box model, stacking context, and overflow in DOM styles.
+4. **Trace Performance & Core Web Vitals**: Record `TTFB`, `FCP`, `LCP`, `CLS`, `INP`, and main-thread long tasks (> 50ms) under consistent throttling before proposing fixes.
+5. **Re-capture after change**: Repeat the exact navigation/interaction flow and compare before/after browser evidence.
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+## Headless & Puppeteer Script Hygiene
 
-## Capabilities
+- **Deterministic waits only**: Use explicit readiness conditions (`waitForSelector`, `domcontentloaded`, `networkidle2`, bounded timeouts) — never blind `sleep` loops.
+- **Clean lifecycle**: Always close pages and browser instances in `finally` blocks so headless Chromium processes never leak.
+- **Semantic targeting**: Discover elements via ARIA snapshot refs (`[ref=eN]`) or accessible roles/labels instead of fragile `.div > span:nth-child(3)` selectors.
+- **Redaction boundary**: Strip cookies, `Authorization` headers, tokens, and PII before saving screenshots, HAR exports, or console dumps.
 
-- capture browser evidence
-- diagnose network and runtime failures
-- inspect accessibility state
+## LLM Red Flags
 
-## Safety and quality gates
+- Diagnosing layout shifts, z-index clipping, or CORS failures purely from static code without inspecting computed styles or network headers in a browser.
+- Declaring a page "error-free" after inspecting initial load without exercising the interactive flow that triggers runtime failures.
+- Treating a failed navigation, timeout, or auth redirect screenshot as a valid verification pass.
+- Writing hardcoded `setTimeout(5000)` waits or fragile nth-child selectors in headless Puppeteer scripts.
+- Leaving Chromium processes running after script failure or leaking auth tokens in captured network logs.
+- Presenting synthetic local DevTools timings as production field Core Web Vitals.
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+## Resource Map (2 Rules)
 
-## References
+Load only the reference matching the active inspection task; compact manifest in [AGENTS.md](AGENTS.md).
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://developer.chrome.com/docs/devtools/).
+| File | Focus |
+|---|---|
+| [aria-snapshot.md](rules/aria-snapshot.md) | YAML ARIA accessibility tree syntax, semantic roles, state flags (`[checked]`, `[disabled]`, `[expanded]`), and semantic targeting |
+| [scripts-guide.md](rules/scripts-guide.md) | Chrome DevTools MCP workflows and self-contained Puppeteer/CDP snippets for console, network, ARIA, screenshots, and CWV (TTFB/FCP/LCP/CLS/INP) |
+
+## Boundaries
+
+- Route end-to-end automated regression suites to `e2e-automation`, performance bottleneck optimization to `perf-optimizer`, and multi-layer root-cause investigation to `debug-pro`.
+- Do not use this skill when no running browser target exists (route source-only inspection to `code-review`).

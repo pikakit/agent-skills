@@ -33,8 +33,15 @@ export interface KnowledgeScope {
   ide?: string[];
 }
 
+export type ProvenanceType =
+  | 'repository_verification'
+  | 'user_report'
+  | 'accepted_decision'
+  | 'official_source'
+  | 'historical_migration';
+
 export interface KnowledgeProvenance {
-  type: 'repository_verification' | 'user_report' | 'accepted_decision' | 'official_source' | 'historical_migration';
+  type: ProvenanceType;
   refs?: string[];
 }
 
@@ -80,7 +87,7 @@ export interface KnowledgeMetadata extends Record<string, unknown> {
 
 export interface OperationResult {
   status: 'passed' | 'failed' | 'error';
-  operation: 'capture' | 'promote' | 'compile' | 'status' | 'query' | 'context';
+  operation: 'capture' | 'promote' | 'compile' | 'status' | 'query' | 'context' | 'verify' | 'supersede';
   applied?: boolean;
   changed?: boolean;
   code?: string;
@@ -94,8 +101,9 @@ export class KnowledgeCompilerError extends Error {
     public readonly code: string,
     message: string,
     public readonly exitCode: 1 | 2,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'KnowledgeCompilerError';
   }
 }

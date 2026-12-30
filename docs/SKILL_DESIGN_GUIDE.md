@@ -1,6 +1,6 @@
 # PikaKit Skill Design Guide
 
-> PikaKit v3.9.224. The machine-readable authority is `.agent/standards/skill.schema.json`; production requirements live in `.agent/standards/PRODUCTION_RUBRIC.md`.
+> PikaKit v4.0.0. The machine-readable authority is `.agent/standards/skill.schema.json`; production requirements live in `.agent/standards/PRODUCTION_RUBRIC.md`.
 
 ## Ownership
 
@@ -37,7 +37,7 @@ metadata:
 ---
 ```
 
-Use canonical nested IDs such as `game-development/2d-games`. Keep existing public names for compatibility.
+Use canonical nested IDs such as `debug-pro/root-cause-tracing`. Keep existing public names for compatibility. Optional `agentskills.io` top-level interoperability fields (`license`, `compatibility`, `allowed-tools`) are permitted alongside `name`, `description`, and `metadata` when declared in `.agent/standards/skill.schema.json`. Machine-readable discovery of all 55 public (58 total) skills, 20 workflows, and 17 executable entrypoints is published in [`.agent/catalog.json`](../.agent/catalog.json) (regenerated with `npm run catalog:generate` and checked with `npm run validate:catalog`).
 
 ## Skill Types
 
@@ -47,17 +47,41 @@ Use canonical nested IDs such as `game-development/2d-games`. Keep existing publ
 | `executable` | One or more declared, tested TypeScript entrypoints |
 | `hybrid` | Knowledge plus explicitly declared executable entrypoints |
 
-Every entrypoint declares a repository-relative TypeScript script and whether it requires network access. Workflows invoke only the entrypoint returned by the resolver.
+Every entrypoint under `metadata.entrypoints.<name>` declares:
+
+- `script` (required): repository-relative `.agent/.../*.ts` TypeScript path.
+- `network` (required): `boolean` declaring whether the script requires network access.
+- `read_only` (explicitly declared across all 17 entrypoints): `boolean` marking static/auditor commands safe for read-only verification and lazy `load_mode: on_failure` execution (`true` for read-only auditors/search/validators, `false` for mutating tools such as `knowledge` and `auto-preview`).
+- `args_template` (explicitly declared across all 17 entrypoints): `string[]` CLI argument template for `recommended_commands[].argv` (supports `{project}`, `{root}`, `{kit}`, and `{format}` placeholders).
+
+Workflows invoke only the entrypoint(s) and `recommended_commands` returned by the resolver.
+
+### Consumer Static Verifiers (10 Checkers)
+
+Ten read-only static verifiers ship as hybrid/executable skill entrypoints and run in both `/validate` (`load_mode: on_failure`) and `npm run checklist -- <project> --mode consumer`:
+
+| Skill | Entrypoint | Script | npm Script |
+|---|---|---|---|
+| `knowledge-compiler` | `secret-scan` | `.agent/skills/knowledge-compiler/scripts/secret-scanner.ts` | `npm run validate:secrets` / `npm run secret:scan` |
+| `security-scanner` | `security-audit` | `.agent/skills/security-scanner/scripts/security_audit.ts` | `npm run audit:security` |
+| `cloudflare-deploy`, `cloudflare-workers` | `wrangler-audit` | `.agent/skills/cloudflare-deploy/scripts/wrangler_audit.ts` | `npm run audit:wrangler` |
+| `nextjs-pro` | `nextjs-audit` | `.agent/skills/nextjs-pro/scripts/nextjs_audit.ts` | `npm run audit:nextjs` |
+| `typescript-expert` | `ts-hygiene` | `.agent/skills/typescript-expert/scripts/ts_hygiene_audit.ts` | `npm run audit:ts-hygiene` |
+| `api-architect` | `api-audit` | `.agent/skills/api-architect/scripts/api_contract_audit.ts` | `npm run audit:api` |
+| `data-modeler` | `schema-validate` | `.agent/skills/data-modeler/scripts/schema_validator.ts` | `npm run audit:schema` |
+| `design-system` | `ux-audit` | `.agent/skills/design-system/scripts/ux_audit.ts` | `npm run audit:ux` |
+| `seo-optimizer` | `seo-check` | `.agent/skills/seo-optimizer/scripts/seo_checker.ts` | `npm run audit:seo` |
+| `mobile-design` | `mobile-audit` | `.agent/skills/mobile-design/scripts/mobile_audit.ts` | `npm run audit:mobile` |
 
 ## Progressive Disclosure
 
-1. Use frontmatter for discovery, ownership, risk, capability, and routing metadata.
+1. Use frontmatter for discovery, ownership, risk, capability, and routing metadata (indexed into [`.agent/catalog.json`](../.agent/catalog.json)).
 2. Keep `SKILL.md` below 6 KiB with the essential procedure and boundaries.
 3. Put one concern per sourced file under `rules/`, below 8 KiB.
 4. Put supporting detail under `references/`, below 16 KiB per chunk.
-5. Generate compact `AGENTS.md` and deterministic `references/AGENTS.full.md`; do not edit generated artifacts.
+5. Generate compact `AGENTS.md` manifests linking directly to individual `rules/*.md` files; do not edit generated artifacts directly (pass `--emit-full` to `compile:agents` only when an offline concatenated `references/AGENTS.full.md` bundle is explicitly needed).
 
-Read `SKILL.md` completely before the skill's first selected workflow phase. Load only referenced rules that apply to the current concern. Never apply a skill from memory or keyword similarity alone.
+Read `load_mode: full` `SKILL.md` descriptors completely before the skill's first selected workflow phase, loading referenced rules only when relevant. For `load_mode: on_failure` lazy auditors, execute the resolved `recommended_commands` directly and read `SKILL.md` only when the check fails or warns. Never apply an unread `full` skill from memory or keyword similarity alone.
 
 ## Rule Contract
 
@@ -92,6 +116,7 @@ npm run validate:skills
 npm run validate:routing
 npm run validate:migration
 npm run compile:agents -- --check
+npm run validate:catalog
 npm run validate
 ```
 

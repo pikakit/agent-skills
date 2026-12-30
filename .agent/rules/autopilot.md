@@ -1,70 +1,57 @@
 ---
-trigger: always_on
+trigger: model_decision
 id: autopilot
 schema_version: 2.0.0
-version: 4.0.0
+version: 5.2.0
 type: governance
 risk_tier: high
 activation: conditional
 canonical_topics: [multi-workstream-authority, workstream-ownership, autopilot-boundaries]
 applies_to: [autopilot-workflow]
 coordinates_with:
-  skills: [lifecycle-orchestrator, smart-router, project-planner, execution-reporter]
+  skills: [lifecycle-orchestrator, project-planner, code-constitution, context-engineering, execution-reporter, code-craft, security-scanner, test-architect, smart-router]
   workflows: [autopilot]
   knowledge: []
-last_reviewed: 2026-09-29
+last_reviewed: 2026-12-30
 review_interval_days: 180
 sources:
   - internal_ref: .agent/standards/workflow.schema.json
+  - internal_ref: .agent/standards/checkpoint-ledger.schema.json
+  - internal_ref: .agent/standards/candidate-lesson.schema.json
   - internal_ref: .agent/standards/PRODUCTION_RUBRIC.md
 ---
 
 # Autopilot Governance
 
-Apply this rule only when the selected workflow is [`/autopilot`](../workflows/autopilot.md). The workflow descriptor owns its routes, phases, gates, and completion contract; this rule defines the authority boundary for multi-workstream execution.
+Apply only when the selected workflow is [`/autopilot`](../workflows/autopilot.md). The workflow descriptor owns its routes, phases, approval gates, and completion contract; this rule defines multi-workstream authority boundaries.
 
 ## Activation and Authority
 
-Use `/autopilot` for a user-approved implementation with multiple independent workstreams. Do not activate it for analysis-only requests or a small isolated edit.
+Use `/autopilot` for user-approved multi-workstream implementation (`effort: deep`), never for analysis-only tasks or small isolated edits.
 
-Approval authorizes execution only within the agreed plan and repository scope. It does not implicitly authorize deletion, deployment, release, account changes, external communication, production writes, network access, Git history changes, or unrelated cleanup.
+**Hard Approval Gate Before `execute`:** After `route`, `plan`, and any `design` work, stop for explicit user approval of workstream boundaries, isolation tier (`owned_paths` or `git worktree`), shared-manifest serialization, and verification scope before autonomous writes.
 
-Continue without repeated confirmation while implementation remains within that authority. Stop when:
-
-- the user pauses or changes the request;
-- a required route or tool cannot be resolved;
-- a material decision would change behavior, public interfaces, data handling, cost, or authority;
-- safe progress requires an out-of-scope or destructive action;
-- verification produces an unresolved error or timeout; or
-- all completion gates have been satisfied.
+Approval authorizes only the agreed plan and repository scope — never deletion, deploy, release, account changes, external messaging, production writes, network side effects, Git history changes, or unrelated cleanup. Continue within scope until completion, user pause/change, unresolved route/tool, material behavior/interface/authority fork, out-of-scope/destructive requirement, or verifier `REJECTED`/circuit-breaker/error/timeout.
 
 ## Canonical Skill Set
 
-Resolve the workflow before execution. Its required governance skills are:
+Resolve with `--auto-context --effort deep` (plus `--scope`/`--changed-from` when narrowing monorepos, or `declarative_fallback` in consumer repos). Required skills: `project-planner`, `lifecycle-orchestrator`, `code-constitution`, `context-engineering`, `execution-reporter`, `code-craft`, `security-scanner` (`security-audit`, `load_mode: on_failure`), and `test-architect`.
 
-- `smart-router` for skill selection;
-- `project-planner` for dependency and ownership planning;
-- `lifecycle-orchestrator` for phase orchestration and integration;
-- `execution-reporter` for progress and final status.
-
-Invoke conditional domain skills only when observed context satisfies the workflow route. Missing required capability, descriptor, or entrypoint is a configuration error. Do not invent substitute agents, roles, metrics, state stores, or commands.
+Load conditional domain skills (including `smart-router` under ambiguity or `declarative_fallback`) per JIT `load_mode: full` and lazy `load_mode: on_failure` rules in [execution-protocol.md §2](../workflows/references/execution-protocol.md#2-effort-proportionality-and-just-in-time-jit-skill-loading). Missing required capabilities, descriptors, or entrypoints fail closed; never invent substitute roles or commands.
 
 ## Seven-Phase Contract
 
-Follow the canonical sequence: `route`, `plan`, `design`, `execute`, `integrate`, `verify`, `complete`.
+Execute `route`, `plan`, `design`, `execute`, `integrate`, `verify`, `complete`:
 
-1. Assign each workstream a non-overlapping file or subsystem boundary.
-2. Record dependencies and integrate in dependency order.
-3. Pass the original request, accepted decisions, relevant evidence, ownership, and expected output to each workstream.
-4. Keep conditional phases visible as skipped when they do not apply.
-5. Validate the integrated repository, not only isolated workstream output.
-
-Parallelism is an execution choice, not a requirement. Serialize work that shares files, state, migrations, or an irreversible boundary.
+1. Apply 2-tier parallel isolation (Tier A `owned_paths` + serialized shared manifests, or Tier B `git worktree` merge-train DAG for concurrent builds/tests/migrations) per [execution-protocol.md §3](../workflows/references/execution-protocol.md#3-parallel-subagent-delegation-and-2-tier-isolation). Serialize work sharing files, state, migrations, or irreversible boundaries.
+2. Pass each worker the request, accepted decisions, evidence, ownership boundary, and expected output; keep inapplicable conditional phases visible as skipped.
+3. Maintain a schema-validated checkpoint ledger ([checkpoint-ledger.schema.json](../standards/checkpoint-ledger.schema.json); `npm run workflow:resolve -- --validate-handoff checkpoint --input - --format json`).
+4. Before `complete`, run outer-loop gates and the mandatory Independent Read-Only Verifier ([execution-protocol.md §3.5](../workflows/references/execution-protocol.md#35-independent-read-only-verifier-separation); `VERIFIED`/`REJECTED` or `verifier_status: single_agent_cold_diff`).
 
 ## Failure and Recovery
 
-Use bounded retries only when the cause is understood and another attempt can change the outcome. Preserve diagnostics from every failed or timed-out operation. Roll back only from an owned byte-exact snapshot as required by [the shared execution protocol](../workflows/references/execution-protocol.md). Never exhaust a fixed retry ladder or run destructive Git recovery merely to continue autonomously.
+Apply bounded self-healing (`max_iterations: 3`, fresh hypothesis/delta, duplicate-fingerprint circuit breaker) and honest rollback from [execution-protocol.md §4 & §6](../workflows/references/execution-protocol.md#4-bounded-self-healing-and-iteration-protocol). Preserve diagnostics and unrelated user edits; automatic byte-exact rollback applies only to transactional executables with owned snapshots. Never run destructive Git recovery to keep going.
 
 ## Completion Report
 
-Report selected and skipped skills, workstream ownership, changed files, commands, verification evidence, rollback actions, unresolved failures, and residual risk. Do not claim readiness or plan completion while a required route, workstream, or gate remains unresolved.
+Report `resolver_mode`, `effort`, `verifier_status`, selected/skipped skills, workstream ownership (`owned_paths`/`worktree`), changed files, executed commands, verification evidence, rollback actions, schema-validated non-mutating Candidate Lessons ([candidate-lesson.schema.json](../standards/candidate-lesson.schema.json); `npm run workflow:resolve -- --validate-handoff lesson --input - --format json`), unresolved failures, and residual risk, closing with the 3-line receipt ([execution-protocol.md §8](../workflows/references/execution-protocol.md#8-evidence-bound-execution-receipt-human--audit-ux)). Never claim completion while a required route, workstream, verifier check, or gate remains unresolved.

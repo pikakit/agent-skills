@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'yaml';
 
@@ -40,16 +40,42 @@ export function parseMarkdown<T extends Record<string, unknown> = Record<string,
   return { frontmatter: parsed as T, frontmatterText: match[1], body: match[2] };
 }
 
+function canonicalDirPath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+function isDirectoryOrSymlinkToDirectory(entry: Dirent, fullPath: string): boolean {
+  if (entry.isDirectory()) return true;
+  if (!entry.isSymbolicLink()) return false;
+  try {
+    return statSync(fullPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 export function discoverSkillDocuments(skillsDirectory: string): SkillDocument[] {
+  const rootDir = resolve(skillsDirectory);
   const documents: SkillDocument[] = [];
+  const visitedDirs = new Set<string>([canonicalDirPath(rootDir)]);
   function visit(directory: string): void {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
       const child = join(directory, entry.name);
+      if (!isDirectoryOrSymlinkToDirectory(entry, child)) continue;
+      const canonicalChild = canonicalDirPath(child);
+      if (visitedDirs.has(canonicalChild)) continue;
+      visitedDirs.add(canonicalChild);
       const descriptor = join(child, 'SKILL.md');
       try {
         if (statSync(descriptor).isFile()) {
-          const id = relative(skillsDirectory, child).split(sep).join('/');
+          const id = relative(rootDir, child).split(sep).join('/');
           try {
             documents.push({
               directory: child,
@@ -73,7 +99,7 @@ export function discoverSkillDocuments(skillsDirectory: string): SkillDocument[]
       visit(child);
     }
   }
-  visit(resolve(skillsDirectory));
+  visit(rootDir);
   return documents.sort((a, b) => a.id.localeCompare(b.id));
 }
 

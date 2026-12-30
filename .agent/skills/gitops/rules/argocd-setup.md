@@ -2,113 +2,116 @@
 title: Argo CD Setup and Access Control
 kind: reference
 impact: critical
-tags: [gitops, argocd, rbac]
+tags: [gitops, argocd, rbac, gateway-api, sso]
 applies_to: [kubernetes, argocd]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: Argo CD Getting Started
     url: https://argo-cd.readthedocs.io/en/stable/getting_started/
   - title: Argo CD RBAC Configuration
     url: https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/
+  - title: Argo CD User Management and SSO
+    url: https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/
+  - title: Kubernetes Gateway API
+    url: https://kubernetes.io/docs/concepts/services-networking/gateway/
+  - title: Kubernetes Gateway API Specification
+    url: https://gateway-api.sigs.k8s.io/
 ---
 
-# ArgoCD Setup and Configuration
+# Argo CD Setup and Configuration
 
-> Installation, access, SSO, and RBAC configuration for ArgoCD.
+> Production installation, Kubernetes Gateway API exposure, secret-safe repository auth, Dex SSO, and least-privilege RBAC.
 
 ## Scope
 
-Apply to Argo CD installation, repository and cluster credentials, SSO, RBAC, projects, and controller blast radius.
+Apply to Argo CD installation, Gateway API routing, repository and cluster credentials, SSO, RBAC, projects, and controller blast radius.
 
 ## Guidance
 
----
+### Installation Methods
 
-## Installation Methods
-
-### 1. Standard Installation
 ```bash
+# 1. High Availability installation (recommended for production)
 kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-```
-
-### 2. High Availability Installation
-```bash
 kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/ha/install.yaml
-```
 
-### 3. Helm Installation
-```bash
+# 2. Helm installation (pin chart version in production)
 helm repo add argo https://argoproj.github.io/argo-helm
-helm install argocd argo/argo-cd -n argocd --create-namespace
+helm install argocd argo/argo-cd -n argocd --create-namespace --version <pinned-chart-version>
 ```
 
-## Initial Configuration
+### Bootstrap Access (Disable Local Admin After SSO)
 
-### Access ArgoCD UI
 ```bash
-# Port forward
 kubectl port-forward svc/argocd-server -n argocd 8080:443
-
-# Get initial admin password
 argocd admin initial-password -n argocd
+# After verifying SSO + RBAC, disable built-in admin in argocd-cm (`admin.enabled: "false"`)
+# and delete `argocd-initial-admin-secret`.
 ```
 
-### Configure Ingress
+### Expose Argo CD with Kubernetes Gateway API (`HTTPRoute`)
+
+`ingress-nginx` is EOL — use **Kubernetes Gateway API** (`gateway.networking.k8s.io/v1`) with TLS terminated at the cluster `Gateway` (set `server.insecure: "true"` in `argocd-cmd-params-cm` so internal Gateway-to-server routing avoids double-TLS loops, or use `TLSRoute` for end-to-end TLS passthrough):
+
 ```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
 metadata:
-  name: argocd-server-ingress
+  name: argocd-server-route
   namespace: argocd
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/ssl-passthrough: "true"
-    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
 spec:
-  ingressClassName: nginx
-  rules:
-  - host: argocd.example.com
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: argocd-server
-            port:
-              number: 443
-  tls:
-  - hosts:
+  parentRefs:
+    - name: platform-gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
     - argocd.example.com
-    secretName: argocd-secret
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: argocd-server
+          port: 80
 ```
 
-## CLI Configuration
+### Secret-Safe Repository Registration
 
-### Login
-```bash
-argocd login argocd.example.com --username admin
-```
+Never pass `--password <token>` directly on the CLI (exposes credentials in shell history and process `argv`). Prefer declarative Kubernetes `Secret` objects provisioned by **External Secrets Operator (ESO)** or **SOPS**, or pass secrets via `--password-stdin`:
 
-### Add Repository
-```bash
-argocd repo add https://github.com/org/repo --username user --password token
-```
-
-### Create Application
-```bash
-argocd app create my-app \
-  --repo https://github.com/org/repo \
-  --path apps/my-app \
-  --dest-server https://kubernetes.default.svc \
-  --dest-namespace production
-```
-
-## SSO Configuration
-
-### GitHub OAuth
 ```yaml
+# Preferred: Declarative repository Secret (managed by ESO / SOPS, never plaintext in Git)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-platform-apps
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: git
+  url: https://github.com/org/repo.git
+  username: git-bot
+  password: <injected-by-external-secrets-operator>
+```
+
+```bash
+# Interactive fallback: read token from stdin rather than command-line argv
+printf '%s' "$GIT_TOKEN" | argocd repo add https://github.com/org/repo.git \
+  --username git-bot \
+  --password-stdin
+```
+
+### SSO Configuration (GitHub OAuth via `argocd-secret`)
+
+Argo CD ConfigMap `$` placeholders resolve **only** against keys in `argocd-secret` (or secrets labeled `app.kubernetes.io/part-of: argocd`) — never shell environment variable names like `$GITHUB_CLIENT_SECRET`:
+
+```yaml
+# 1. Secret key managed via External Secrets Operator / SOPS inside argocd-secret:
+#    data: { dex.github.clientSecret: <base64-secret> }
+
+# 2. ConfigMap referencing $dex.github.clientSecret
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -116,19 +119,21 @@ metadata:
   namespace: argocd
 data:
   url: https://argocd.example.com
+  admin.enabled: "false"
   dex.config: |
     connectors:
       - type: github
         id: github
         name: GitHub
         config:
-          clientID: $GITHUB_CLIENT_ID
-          clientSecret: $GITHUB_CLIENT_SECRET
+          clientID: "<github-oauth-client-id>"
+          clientSecret: $dex.github.clientSecret
           orgs:
-          - name: my-org
+            - name: my-org
 ```
 
-## RBAC Configuration
+### Least-Privilege RBAC (`argocd-rbac-cm`)
+
 ```yaml
 apiVersion: v1
 kind: ConfigMap
@@ -138,29 +143,21 @@ metadata:
 data:
   policy.default: role:readonly
   policy.csv: |
-    p, role:developers, applications, *, */dev, allow
+    p, role:developers, applications, get, */dev, allow
+    p, role:developers, applications, sync, */dev, allow
     p, role:operators, applications, *, */*, allow
     g, my-org:devs, role:developers
     g, my-org:ops, role:operators
 ```
 
-## Best Practices
+### Hardening Checklist
 
-1. Enable SSO for production
-2. Implement RBAC policies
-3. Use separate projects for teams
-4. Enable audit logging
-5. Configure notifications
-6. Use ApplicationSets for multi-cluster
-7. Implement resource hooks
-8. Configure health checks
-9. Use sync windows for maintenance
-10. Monitor with Prometheus metrics
+1. Restrict workloads with dedicated `AppProject` allowlists (`sourceRepos`, `destinations`, `clusterResourceWhitelist`).
+2. Enforce SSO, disable built-in `admin`, and delete `argocd-initial-admin-secret`.
+3. Deliver all credentials via External Secrets Operator / SOPS — zero secrets in Git or CLI `argv`.
+4. Route traffic through Kubernetes Gateway API with cert-manager TLS.
+5. Enable audit logging, Prometheus reconciliation metrics, and sync windows for production.
 
 ## Verification
 
-Verify least-privilege RBAC, project and cluster boundaries, SSO group mapping, credential rotation, TLS trust, repository access, audit logs, health, controller outage, and disaster recovery. Remove bootstrap credentials after use.
-
----
-
-? PikaKit v3.9.224
+Verify Gateway API TLS routing, SSO group-to-RBAC mapping (`argocd admin settings rbac can`), `argocd-secret` key substitution, project scope boundaries, repository credential rotation, disabled local `admin`, and controller failover before production rollout.

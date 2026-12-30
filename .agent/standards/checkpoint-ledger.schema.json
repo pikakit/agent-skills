@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pikakit.com/schemas/checkpoint-ledger-v1.json",
+  "title": "PikaKit Workflow Checkpoint Ledger v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_id",
+    "effort",
+    "updated_at",
+    "objective",
+    "accepted_decisions",
+    "workstreams",
+    "executed_checks",
+    "residual_risks",
+    "next_action"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "workflow_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "effort": { "enum": ["quick", "standard", "deep"] },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "objective": { "type": "string", "minLength": 10 },
+    "accepted_decisions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "workstreams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "owned_paths"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["pending", "in_progress", "completed", "blocked", "failed"] },
+          "owned_paths": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "worktree": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "executed_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "status"],
+        "properties": {
+          "command": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["passed", "failed", "skipped", "error", "timeout"] },
+          "exit_code": { "type": "integer" },
+          "summary": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "residual_risks": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "next_action": { "type": "string", "minLength": 1 },
+    "serialized_manifests": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "verifier_status": {
+      "enum": ["pending", "verified", "rejected", "single_agent_cold_diff", "not_required"]
+    },
+    "affected_workspaces": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

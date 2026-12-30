@@ -1,27 +1,22 @@
 # Typescript Expert Agent Rules
 
-> Generated from 15 source rules for typescript-expert v4.0.0. Do not edit directly.
+> Generated from 5 source rules for typescript-expert v4.0.0. Do not edit directly.
 
 ## Mandatory Rules
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Production verification gates](references/AGENTS.full.md#rule-production-gates) | - Confirm the target platform and dependency versions from the repository. |
-| standard | reference | [Typescript Cheatsheet: Best Practices](references/AGENTS.full.md#rule-typescript-cheatsheet-best-practices) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Branded Types](references/AGENTS.full.md#rule-typescript-cheatsheet-branded-types) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Conditional Types](references/AGENTS.full.md#rule-typescript-cheatsheet-conditional-types) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Discriminated Unions](references/AGENTS.full.md#rule-typescript-cheatsheet-discriminated-unions) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Generics](references/AGENTS.full.md#rule-typescript-cheatsheet-generics) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Mapped Types](references/AGENTS.full.md#rule-typescript-cheatsheet-mapped-types) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Module Declarations](references/AGENTS.full.md#rule-typescript-cheatsheet-module-declarations) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Related](references/AGENTS.full.md#rule-typescript-cheatsheet-related) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Template Literal Types](references/AGENTS.full.md#rule-typescript-cheatsheet-template-literal-types) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: TSConfig Essentials](references/AGENTS.full.md#rule-typescript-cheatsheet-tsconfig-essentials) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Type Aliases & Interfaces](references/AGENTS.full.md#rule-typescript-cheatsheet-type-aliases-interfaces) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Type Basics](references/AGENTS.full.md#rule-typescript-cheatsheet-type-basics) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Type Guards](references/AGENTS.full.md#rule-typescript-cheatsheet-type-guards) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| standard | reference | [Typescript Cheatsheet: Utility Types](references/AGENTS.full.md#rule-typescript-cheatsheet-utility-types) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
+| high | reference | [Align Module Resolution, ESM Specifiers, and Package Exports](rules/module-resolution-and-esm.md) | Match moduleResolution (nodenext vs bundler) to your runtime, order package.json exports with types first, and audit dual CJS/ESM packages with @arethetypeswrong/cli. |
+| high | reference | [Scale Monorepos and Diagnose Compiler Performance](rules/monorepo-and-compiler-performance.md) | Structure TypeScript monorepos with solution-style tsconfig references and tsc -b, annotate public APIs explicitly, and profile slow checks with --generateTrace. |
+| high | code | [Configure Strict TSConfig and TypeScript 5.8–6.0 Readiness](rules/tsconfig-and-ts6-readiness.md) | Enable erasableSyntaxOnly, verbatimModuleSyntax, noUncheckedIndexedAccess, and isolatedDeclarations where needed while removing deprecated baseUrl for TypeScript 6.0 and native Node type stripping. |
+| high | code | [Enforce Sound Type Narrowing, NoInfer, and Branded Primitives](rules/type-narrowing-and-soundness.md) | Replace unsafe casts and unsound type predicates with satisfies, NoInfer<T>, branded domain types, exhaustive never checks, and explicit in/out variance annotations. |
+
+## Reference & Stack-Specific Rules
+
+| Impact | Kind | Rule | Requirement |
+|---|---|---|---|
+| standard | code | [Write Safe Generics, Conditional Types, and Tail Recursion](rules/generics-and-conditional-types.md) | Control union distribution with [T] extends [U], constrain infer clauses, use tail-recursive conditional types to prevent TS2589, and export referenced types to avoid TS4023. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

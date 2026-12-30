@@ -1,20 +1,56 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseDocument } from 'yaml';
 import type {
+  CatalogDocument,
   EvidenceSummary,
+  KnowledgeCatalog,
   KnowledgeCondition,
+  KnowledgeContradiction,
   KnowledgeDocument,
+  KnowledgeGraph,
+  KnowledgeGraphEdge,
+  KnowledgeIndex,
   KnowledgeKind,
   KnowledgeScope,
   KnowledgeStatus,
+  LexicalIndex,
 } from './types.ts';
 import { KnowledgeRetrievalError } from './types.ts';
 
 const CONTENT_DIRECTORIES = new Set([
   'adr', 'decisions', 'concepts', 'gotchas', 'playbooks', 'invariants', 'raw-signals', 'signals',
 ]);
+
+const VALID_KINDS = new Set<KnowledgeKind>([
+  'decision', 'concept', 'gotcha', 'playbook', 'invariant', 'signal', 'unknown',
+]);
+
+const VALID_STATUSES = new Set<KnowledgeStatus>([
+  'observed', 'reproduced', 'verified', 'accepted', 'proposed', 'superseded', 'deprecated', 'unknown',
+]);
+
+const VALID_EDGE_TYPES = new Set<KnowledgeGraphEdge['type']>([
+  'evidence', 'related', 'supersedes', 'links',
+]);
+
+const CLAIM_SECTIONS = ['Summary', 'Decision', 'Problem', 'Overview', 'Observation'];
+const ACTION_SECTIONS = [
+  'Action',
+  'Solution',
+  'Mitigation',
+  'Guidance',
+  'Decision',
+  'Procedure',
+  'Rule',
+  'Rules',
+  'Practical Rules',
+  'Safe Recommendation',
+  'Recommendation',
+  'Application',
+  'Lifecycle',
+];
 
 function portablePath(path: string): string {
   return path.split(sep).join('/');
@@ -43,6 +79,7 @@ function normalizeScope(value: unknown): KnowledgeScope {
       const aliases: Record<string, string> = {
         path: 'paths', file: 'paths', symbol: 'symbols', language: 'languages', platform: 'platforms',
         workflow: 'workflows', component: 'component', components: 'component', workspace: 'workspace', ide: 'ide',
+        framework: 'frameworks', frameworks: 'frameworks', runtime: 'runtime',
       };
       const key = aliases[rawKey] ?? rawKey;
       const values = strings(rawValue);
@@ -72,16 +109,64 @@ function conditions(value: unknown): KnowledgeCondition[] {
   }).sort((left, right) => `${left.field}:${left.operator}:${left.value}`.localeCompare(`${right.field}:${right.operator}:${right.value}`));
 }
 
+function extractSectionBody(body: string, headingName: string): string | undefined {
+  const lines = body.split(/\r?\n/);
+  const target = headingName.trim().toLowerCase();
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let capturing = false;
+  const captured: string[] = [];
+
+  for (const line of lines) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker[0]!;
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      if (capturing) captured.push(line);
+      continue;
+    }
+
+    if (!inFence) {
+      const headingMatch = line.match(/^(#{1,3})\s+(.+?)\s*#*\s*$/);
+      if (headingMatch) {
+        if (capturing) break;
+        const level = headingMatch[1]!.length;
+        const title = headingMatch[2]!.trim().toLowerCase();
+        if ((level === 2 || level === 3) && title === target) {
+          capturing = true;
+          continue;
+        }
+      }
+    }
+
+    if (capturing) captured.push(line);
+  }
+
+  return capturing ? captured.join('\n') : undefined;
+}
+
 function section(body: string, names: string[]): string | undefined {
-  const escaped = names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  const match = body.match(new RegExp(`^#{2,3}\\s+(?:${escaped})\\s*$([\\s\\S]*?)(?=^#{1,3}\\s+|$)`, 'im'));
-  if (!match) return undefined;
-  const paragraph = match[1]
-    .replace(/```[\s\S]*?```/g, '')
-    .split(/\r?\n\s*\r?\n/)
-    .map(value => value.replace(/^[-*>\s]+/gm, ' ').replace(/\s+/g, ' ').trim())
-    .find(Boolean);
-  return paragraph || undefined;
+  for (const name of names) {
+    const raw = extractSectionBody(body, name);
+    if (!raw) continue;
+    const paragraph = raw
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/~~~[\s\S]*?~~~/g, '')
+      .split(/\r?\n\s*\r?\n/)
+      .map(value => value.replace(/^[-*>\s]+/gm, ' ').replace(/\s+/g, ' ').trim())
+      .find(Boolean);
+    if (paragraph) return paragraph;
+  }
+  return undefined;
 }
 
 function inferKind(relativePath: string, metadata: Record<string, unknown>): KnowledgeKind {
@@ -99,10 +184,29 @@ function inferKind(relativePath: string, metadata: Record<string, unknown>): Kno
 
 function inferStatus(kind: KnowledgeKind, metadata: Record<string, unknown>): KnowledgeStatus {
   const status = String(metadata.status ?? '').toLowerCase();
-  if (['observed', 'reproduced', 'verified', 'accepted', 'proposed', 'superseded'].includes(status)) return status as KnowledgeStatus;
+  if (['observed', 'reproduced', 'verified', 'accepted', 'proposed', 'superseded', 'deprecated'].includes(status)) {
+    return status as KnowledgeStatus;
+  }
   if (kind === 'signal') return 'observed';
   if (kind === 'gotcha') return 'reproduced';
   return 'unknown';
+}
+
+function parseContradictions(value: unknown): KnowledgeContradiction[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): KnowledgeContradiction[] => {
+    const record = asRecord(item);
+    if (!record) return [];
+    const withId = typeof record.with === 'string' ? record.with.trim() : '';
+    const status: 'open' | 'resolved' | undefined = record.status === 'open' || record.status === 'resolved'
+      ? record.status
+      : undefined;
+    if (!withId || !status) return [];
+    const rationale = typeof record.rationale === 'string' && record.rationale.trim()
+      ? record.rationale.trim()
+      : undefined;
+    return [rationale ? { with: withId, status, rationale } : { with: withId, status }];
+  }).sort((left, right) => `${left.with}:${left.status}:${left.rationale ?? ''}`.localeCompare(`${right.with}:${right.status}:${right.rationale ?? ''}`));
 }
 
 function evidence(value: unknown): EvidenceSummary[] {
@@ -119,7 +223,8 @@ function evidence(value: unknown): EvidenceSummary[] {
 }
 
 function parseMarkdown(content: string, relativePath: string): KnowledgeDocument {
-  const match = content.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*\r?\n([\s\S]*)$/);
+  const normalizedContent = content.replace(/^\uFEFF/, '');
+  const match = normalizedContent.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*)|$)/);
   if (!match) throw new KnowledgeRetrievalError('ERR_KNOWLEDGE_LOAD', `${relativePath}: missing YAML frontmatter`);
   const yaml = parseDocument(match[1]);
   if (yaml.errors.length > 0) {
@@ -127,34 +232,44 @@ function parseMarkdown(content: string, relativePath: string): KnowledgeDocument
   }
   const metadata = asRecord(yaml.toJS());
   if (!metadata) throw new KnowledgeRetrievalError('ERR_KNOWLEDGE_LOAD', `${relativePath}: frontmatter must be a mapping`);
-  const body = match[2].replace(/\r\n/g, '\n').trim();
+  const body = (match[2] ?? '').replace(/\r\n/g, '\n').trim();
   const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
   const title = String(metadata.title ?? heading ?? basename(relativePath, extname(relativePath))).trim();
   const kind = inferKind(relativePath, metadata);
   const id = String(metadata.id ?? basename(relativePath, extname(relativePath))).trim();
-  const claim = String(metadata.claim ?? section(body, ['Summary', 'Decision', 'Problem']) ?? title).replace(/\s+/g, ' ').trim();
-  const action = section(body, ['Action', 'Solution', 'Decision', 'Procedure', 'Guidance']);
+  const claim = String(metadata.claim ?? section(body, CLAIM_SECTIONS) ?? title).replace(/\s+/g, ' ').trim();
+  const action = (typeof metadata.action === 'string' && metadata.action.trim())
+    ? metadata.action.replace(/\s+/g, ' ').trim()
+    : section(body, ACTION_SECTIONS);
   const confidence = String(metadata.confidence ?? 'unknown').toLowerCase();
+  const implementationStatus = typeof metadata.implementation_status === 'string' && metadata.implementation_status.trim()
+    ? metadata.implementation_status.trim().toLowerCase()
+    : undefined;
   const interval = Number(metadata.review_interval_days);
+
+  const lastVerified = typeof metadata.last_verified === 'string'
+    ? metadata.last_verified
+    : typeof metadata.last_reviewed === 'string' ? metadata.last_reviewed : undefined;
+  const reviewIntervalDays = Number.isInteger(interval) && interval > 0 ? interval : undefined;
 
   return {
     id,
     kind,
     status: inferStatus(kind, metadata),
+    ...(implementationStatus ? { implementationStatus } : {}),
     relativePath,
     title,
     claim,
-    action,
+    ...(action ? { action } : {}),
     scope: normalizeScope(metadata.scope),
     validWhen: conditions(metadata.valid_when),
     evidence: evidence(metadata.evidence),
     confidence: confidence === 'low' || confidence === 'medium' || confidence === 'high' ? confidence : 'unknown',
-    lastVerified: typeof metadata.last_verified === 'string'
-      ? metadata.last_verified
-      : typeof metadata.last_reviewed === 'string' ? metadata.last_reviewed : undefined,
-    reviewIntervalDays: Number.isInteger(interval) && interval > 0 ? interval : undefined,
+    ...(lastVerified ? { lastVerified } : {}),
+    ...(reviewIntervalDays !== undefined ? { reviewIntervalDays } : {}),
     supersedes: strings(metadata.supersedes),
     related: strings(metadata.related),
+    contradictions: parseContradictions(metadata.contradictions),
     body,
     metadata,
   };
@@ -209,4 +324,237 @@ export async function loadKnowledgeDocuments(knowledgeRoot: string): Promise<Kno
 
 export function contentDigest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(item => item === undefined ? 'null' : canonicalJson(item)).join(',')}]`;
+  if (value instanceof Date) return JSON.stringify(value.toISOString());
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const entries = Object.keys(record)
+      .filter(key => record[key] !== undefined)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function buildCatalogEntries(documents: KnowledgeDocument[]): {
+  catalogDocuments: CatalogDocument[];
+  sourceDigest: string;
+} {
+  const ordered = [...documents].sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+  const catalogDocuments: CatalogDocument[] = ordered.map(({ body, metadata, ...document }) => ({
+    ...document,
+    contentDigest: contentDigest(`${canonicalJson(metadata)}\0${body}`),
+  }));
+  const sourceDigest = contentDigest(
+    catalogDocuments.map(document => `${document.relativePath}\0${document.contentDigest}`).join('\n'),
+  );
+  return { catalogDocuments, sourceDigest };
+}
+
+function isValidCatalog(value: unknown): value is KnowledgeCatalog {
+  const record = asRecord(value);
+  return Boolean(
+    record
+    && record.schemaVersion === '1.0.0'
+    && typeof record.sourceDigest === 'string'
+    && Array.isArray(record.documents),
+  );
+}
+
+function isValidGraph(value: unknown): value is KnowledgeGraph {
+  const record = asRecord(value);
+  if (!record || record.schemaVersion !== '1.0.0' || !Array.isArray(record.nodes) || !Array.isArray(record.edges)) {
+    return false;
+  }
+  const nodeIds = new Set<string>();
+  for (const rawNode of record.nodes) {
+    const node = asRecord(rawNode);
+    if (
+      !node
+      || typeof node.id !== 'string'
+      || node.id.length === 0
+      || !VALID_KINDS.has(node.kind as KnowledgeKind)
+      || typeof node.path !== 'string'
+      || node.path.length === 0
+      || !VALID_STATUSES.has(node.status as KnowledgeStatus)
+    ) {
+      return false;
+    }
+    if (nodeIds.has(node.id)) return false;
+    nodeIds.add(node.id);
+  }
+  for (const rawEdge of record.edges) {
+    const edge = asRecord(rawEdge);
+    if (
+      !edge
+      || typeof edge.from !== 'string'
+      || typeof edge.to !== 'string'
+      || edge.from === edge.to
+      || !nodeIds.has(edge.from)
+      || !nodeIds.has(edge.to)
+      || !VALID_EDGE_TYPES.has(edge.type as KnowledgeGraphEdge['type'])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isValidLexicalIndex(value: unknown): value is LexicalIndex {
+  const record = asRecord(value);
+  if (
+    !record
+    || record.schemaVersion !== '1.0.0'
+    || typeof record.documentCount !== 'number'
+    || !Number.isInteger(record.documentCount)
+    || record.documentCount < 0
+    || typeof record.averageDocumentLength !== 'number'
+    || !Number.isFinite(record.averageDocumentLength)
+    || record.averageDocumentLength < 0
+  ) {
+    return false;
+  }
+  const documentFrequencies = asRecord(record.documentFrequencies);
+  const documents = asRecord(record.documents);
+  if (!documentFrequencies || !documents) return false;
+
+  const docEntries = Object.entries(documents);
+  if (docEntries.length !== record.documentCount) return false;
+
+  const computedDf = new Map<string, number>();
+  let totalLength = 0;
+
+  for (const [, entry] of docEntries) {
+    const item = asRecord(entry);
+    if (
+      !item
+      || typeof item.length !== 'number'
+      || !Number.isInteger(item.length)
+      || item.length < 0
+    ) {
+      return false;
+    }
+    const termFrequencies = asRecord(item.termFrequencies);
+    if (!termFrequencies) return false;
+
+    let tfSum = 0;
+    for (const [term, frequency] of Object.entries(termFrequencies)) {
+      if (typeof frequency !== 'number' || !Number.isInteger(frequency) || frequency < 1) {
+        return false;
+      }
+      tfSum += frequency;
+      computedDf.set(term, (computedDf.get(term) ?? 0) + 1);
+    }
+    if (tfSum !== item.length) return false;
+    totalLength += item.length;
+  }
+
+  const dfKeys = Object.keys(documentFrequencies);
+  if (dfKeys.length !== computedDf.size) return false;
+  for (const [term, expectedCount] of computedDf.entries()) {
+    if (!Object.hasOwn(documentFrequencies, term)) return false;
+    const recorded = documentFrequencies[term];
+    if (typeof recorded !== 'number' || !Number.isInteger(recorded) || recorded !== expectedCount) {
+      return false;
+    }
+  }
+
+  const expectedAvg = record.documentCount === 0 ? 0 : totalLength / record.documentCount;
+  if (Math.abs(record.averageDocumentLength - expectedAvg) > 1e-9) return false;
+
+  return true;
+}
+
+async function readGeneratedJson(canonicalRoot: string, filePath: string): Promise<unknown> {
+  try {
+    const resolvedTarget = await realpath(filePath);
+    if (!isPathWithin(canonicalRoot, resolvedTarget)) return undefined;
+    return JSON.parse(await readFile(resolvedTarget, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function tryLoadCompiledKnowledgeIndex(
+  knowledgeRoot: string,
+  preloadedDocuments?: KnowledgeDocument[],
+): Promise<KnowledgeIndex | null> {
+  const root = resolve(knowledgeRoot);
+  let canonicalRoot: string;
+  try {
+    const stats = await lstat(root);
+    if (!stats.isDirectory()) return null;
+    canonicalRoot = await realpath(root);
+  } catch {
+    return null;
+  }
+
+  const generatedDir = join(canonicalRoot, 'generated');
+  const [rawCatalog, rawGraph, rawLexical] = await Promise.all([
+    readGeneratedJson(canonicalRoot, join(generatedDir, 'catalog.json')),
+    readGeneratedJson(canonicalRoot, join(generatedDir, 'graph.json')),
+    readGeneratedJson(canonicalRoot, join(generatedDir, 'lexical-index.json')),
+  ]);
+
+  if (!isValidCatalog(rawCatalog) || !isValidGraph(rawGraph) || !isValidLexicalIndex(rawLexical)) {
+    return null;
+  }
+
+  const documents = preloadedDocuments ?? await loadKnowledgeDocuments(canonicalRoot);
+  if (
+    rawCatalog.documents.length !== documents.length
+    || rawGraph.nodes.length !== documents.length
+    || rawLexical.documentCount !== documents.length
+  ) {
+    return null;
+  }
+
+  const { catalogDocuments: expectedCatalogDocuments, sourceDigest: expectedSourceDigest } = buildCatalogEntries(documents);
+  if (rawCatalog.sourceDigest !== expectedSourceDigest) return null;
+
+  for (const doc of expectedCatalogDocuments) {
+    if (!Object.hasOwn(rawLexical.documents, doc.id)) return null;
+  }
+
+  const expectedNodes = documents.map(document => ({
+    id: document.id,
+    kind: document.kind,
+    path: document.relativePath,
+    status: document.status,
+  }));
+  if (canonicalJson(rawGraph.nodes) !== canonicalJson(expectedNodes)) {
+    return null;
+  }
+
+  if (canonicalJson(rawCatalog.documents) !== canonicalJson(expectedCatalogDocuments)) {
+    return null;
+  }
+
+  return {
+    catalog: {
+      schemaVersion: '1.0.0',
+      sourceDigest: expectedSourceDigest,
+      documents: expectedCatalogDocuments,
+    },
+    graph: rawGraph,
+    lexical: rawLexical,
+    documents,
+  };
+}
+
+export async function loadKnowledgeIndex(
+  knowledgeRoot: string,
+  options: { useCache?: boolean } = {},
+): Promise<KnowledgeIndex> {
+  const documents = await loadKnowledgeDocuments(knowledgeRoot);
+  if (options.useCache !== false) {
+    const compiled = await tryLoadCompiledKnowledgeIndex(knowledgeRoot, documents);
+    if (compiled) return compiled;
+  }
+  const { buildKnowledgeIndex } = await import('./indexer.ts');
+  return buildKnowledgeIndex(documents);
 }

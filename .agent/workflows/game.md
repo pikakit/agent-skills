@@ -1,199 +1,100 @@
 ---
 id: game
 schema_version: 2.0.0
-version: 4.0.0
-description: Design and implement a game by routing platform, dimension, multiplayer, art, audio, and performance guidance explicitly.
+version: 5.1.0
+description: Design and implement 2D, 3D, WebGL, mobile, PC, VR, or multiplayer games with deterministic core loops, explicit asset pipelines, and measured frame budgets.
+tier: domain
+kind: pipeline
+execution_mode: mutation
+effort_profiles: [ standard, deep ]
 risk_tier: high
 triggers:
   - build a game
-  - implement a game mechanic
+  - implement a game mechanic or game loop
   - create a multiplayer game prototype
+  - build a 2D or 3D browser or mobile game
+  - design physics, shaders, or game audio
 negative_triggers:
-  - build a standard web application
-  - generate a standalone image only
-platforms:
-  - windows
-  - linux
-  - macos
+  - build a standard SaaS web application
+  - generate a standalone marketing image only
+  - deploy a backend microservice only
+platforms: [ windows, linux, macos ]
 network_policy: deny_by_default
 timeout_minutes: 90
-side_effects:
-  - read
-  - write
-  - process
+side_effects: [ read, write, process ]
 skills:
   required:
     - id: game-development
-      phases:
-        - design
-        - implement
-        - verify
-      capabilities:
-        - game architecture routing
+      phases: [ design, implement, verify ]
+      capabilities: [ fixed-timestep simulation, 2D/3D and WebGPU rendering, authoritative multiplayer, audio mobile and XR budgets ]
     - id: test-architect
-      phases:
-        - verify
-      capabilities:
-        - map risks to test layers
+      phases: [ verify ]
+      capabilities: [ map risks to test layers ]
   conditional:
-    - id: game-development/game-design
-      phases:
-        - design
-      capabilities:
-        - core loop definition
-      when:
-        - game_design=true
-    - id: game-development/2d-games
-      phases:
-        - implement
-      capabilities:
-        - fixed-step 2D physics
-      when:
-        - dimension=2d
-    - id: game-development/3d-games
-      phases:
-        - implement
-      capabilities:
-        - PBR material setup
-      when:
-        - dimension=3d
-    - id: game-development/mobile-games
-      phases:
-        - implement
-      capabilities:
-        - thermal throttling prevention
-      when:
-        - platform=mobile
-    - id: game-development/web-games
-      phases:
-        - implement
-      capabilities:
-        - WebGL/WebGPU pipeline setup
-      when:
-        - platform=web
-    - id: game-development/pc-games
-      phases:
-        - implement
-      capabilities:
-        - multi-platform input mapping
-      when:
-        - platform=pc
-    - id: game-development/vr-ar
-      phases:
-        - implement
-      capabilities:
-        - comfort vignette implementation
-      when:
-        - platform=vr
-    - id: game-development/multiplayer
-      phases:
-        - implement
-      capabilities:
-        - authoritative game loop
-      when:
-        - multiplayer=true
-    - id: game-development/game-art
-      phases:
-        - assets
-      capabilities:
-        - art style guides
-      when:
-        - assets=art
-    - id: game-development/game-audio
-      phases:
-        - assets
-      capabilities:
-        - audio channel prioritization
-      when:
-        - assets=audio
+    - id: security-scanner
+      phases: [ verify ]
+      capabilities: [ risk-triage ]
+      when: [ multiplayer=true ]
+      entrypoint: security-audit
+      load_mode: on_failure
+    - id: ai-artist
+      phases: [ assets ]
+      capabilities: [ structure image prompts ]
+      when: [ assets=art ]
+    - id: media-processing
+      phases: [ assets ]
+      capabilities: [ media tool selection ]
+      when: [ assets=art, assets=audio ]
     - id: perf-optimizer
-      phases:
-        - verify
-      capabilities:
-        - establish performance baselines
-      when:
-        - performance=true
+      phases: [ verify ]
+      capabilities: [ establish performance baselines ]
+      when: [ performance=true ]
+    - id: typescript-expert
+      phases: [ implement, verify ]
+      capabilities: [ design sound public types ]
+      when: [ language=typescript ]
+      entrypoint: ts-hygiene
+      min_effort: deep
     - id: problem-checker
-      phases:
-        - verify
-      capabilities:
-        - diagnostic classification
-      when:
-        - language=typescript
+      phases: [ verify ]
+      capabilities: [ diagnostic classification ]
+      when: [ language=typescript ]
       entrypoint: check
-    - id: knowledge-compiler
-      phases:
-        - complete
-      capabilities:
-        - evidence capture
-        - secret prefilter
-      when:
-        - verified_lesson=true
-      entrypoint: secret-scan
-gates:
-  - scope
-  - verification
-  - completion
-last_reviewed: 2026-09-28
+      load_mode: on_failure
+gates: [ scope, verification, completion ]
+last_reviewed: 2026-12-30
+review_interval_days: 180
 ---
 
 # /game - Game Development
 
-> Generated by `.agent/scripts/sync_workflows.ts`. Edit the typed catalog, not this file.
+Keep fixed-timestep game loop invariants and platform frame budgets primary while loading focused game-development rules on demand.
 
-## Purpose
+## Skill Routing (JIT)
 
-Keep the game loop and platform constraints primary while loading subsystem guidance only when the feature requires it.
+Resolve via `npm run workflow:resolve -- game --auto-context` (or declarative YAML fallback in consumer repos). Read each selected skill's `SKILL.md` before its first active phase; skip unmatched conditional routes (see YAML `when:` predicates above).
 
-## Skill Routing Contract
-
-Resolve this workflow with `npm run workflow:resolve -- game` and pass only observed context values. Read every selected skill's `SKILL.md` completely before its first phase. Load referenced rules progressively. Do not invoke skipped skills.
-
-| Mode | Skill | Phases | Condition | Capability used | Entrypoint |
-|---|---|---|---|---|---|
-| required | `game-development` | design, implement, verify | always | game architecture routing | - |
-| required | `test-architect` | verify | always | map risks to test layers | - |
-| conditional | `game-development/game-design` | design | `game_design=true` | core loop definition | - |
-| conditional | `game-development/2d-games` | implement | `dimension=2d` | fixed-step 2D physics | - |
-| conditional | `game-development/3d-games` | implement | `dimension=3d` | PBR material setup | - |
-| conditional | `game-development/mobile-games` | implement | `platform=mobile` | thermal throttling prevention | - |
-| conditional | `game-development/web-games` | implement | `platform=web` | WebGL/WebGPU pipeline setup | - |
-| conditional | `game-development/pc-games` | implement | `platform=pc` | multi-platform input mapping | - |
-| conditional | `game-development/vr-ar` | implement | `platform=vr` | comfort vignette implementation | - |
-| conditional | `game-development/multiplayer` | implement | `multiplayer=true` | authoritative game loop | - |
-| conditional | `game-development/game-art` | assets | `assets=art` | art style guides | - |
-| conditional | `game-development/game-audio` | assets | `assets=audio` | audio channel prioritization | - |
-| conditional | `perf-optimizer` | verify | `performance=true` | establish performance baselines | - |
-| conditional | `problem-checker` | verify | `language=typescript` | diagnostic classification | `check` |
-| conditional | `knowledge-compiler` | complete | `verified_lesson=true` | evidence capture; secret prefilter | `secret-scan` |
-
-Knowledge skills provide instructions; they are not executable commands. Run executable or hybrid skills only through the declared entrypoint shown by the resolver. A missing required skill, capability, descriptor, or entrypoint is an error.
+- **Required:** `game-development`, `test-architect`
+- **Conditional:** `security-scanner` [`security-audit`, lazy], `ai-artist`, `media-processing`, `perf-optimizer`, `typescript-expert` [`ts-hygiene`], `problem-checker` [`check`, lazy]
 
 ## Phases
 
-1. **scope**: Define platform, dimension, core loop, performance budget, and test surface.
-2. **design**: Specify mechanics and architecture before asset production. Load `game-development` before this phase.
-3. **implement**: Load the exact platform and subsystem skills selected by context. Load `game-development` before this phase.
-4. **assets**: Create art or audio pipelines only when requested.
-5. **verify**: Test deterministic gameplay and measured budgets. Load `test-architect` before this phase.
-6. **complete**: Report playable behavior, measurements, and unsupported platforms.
+1. **scope**: Define target platforms, dimension, core loop, frame-time budget, and headless test harness.
+2. **design**: Specify mechanics, state simulation, and architecture before producing assets. *(JIT load: `game-development`)*
+3. **implement**: Implement simulation, 2D/3D/WebGPU rendering, multiplayer authority, and platform budgets. *(JIT load: `game-development`)*
+4. **assets**: Run art, audio, or media-processing pipelines only when requested.
+5. **verify**: Verify deterministic simulation logic, multiplayer authority/security, and measured frame budgets. *(JIT load: `game-development`, `test-architect`)*
+6. **complete**: Report playable simulation evidence, frame-time measurements, and untested platforms.
 
-## Execution Gates
+## Execution & Rollback
 
-- Follow [the shared execution protocol](references/execution-protocol.md).
-- Use only installed project commands and local PikaKit entrypoints. Never download a missing checker during a run.
-- Record each check as `passed`, `failed`, `skipped`, `error`, or `timeout`.
-- Treat missing required tooling, spawn failures, timeouts, and zero executed checks as incomplete.
-- Report conditional tooling that is absent or does not match context as `skipped/not_configured`.
-
-## Rollback
-
-Never run repository-wide reset, clean, restore, or broad process-kill commands. Keep failed changes visible unless the owning executable created a byte-exact transaction snapshot. Roll back a deployment only by its recorded provider deployment ID.
+Follow [execution-core.md](references/execution-core.md) + [execution-orchestration.md](references/execution-orchestration.md) (index: [execution-protocol.md](references/execution-protocol.md)).
+- Mutation contract: Never run repository-wide reset, clean, or restore; use inner-loop targeted checks during iteration and outer-loop gates before completion, preserving unrelated edits.
 
 ## Completion Gate
 
-- The core loop is playable and deterministic where required.
-- Selected platform constraints are verified.
-- Performance claims include measurements.
+- Core loop simulation passes deterministic automated tests (or explicit interactive playtest evidence).
+- Multiplayer authority and platform constraints are verified without unmeasured FPS claims.
+- Unsupported platforms and missing asset/engine tools are reported explicitly.
 
-Return the selected skills, commands executed, changed files, evidence, skips, failures, and residual risk. Do not claim deployment, preview, accessibility, performance, or test readiness without direct evidence.
+Emit the [Evidence-Bound Execution Receipt](references/execution-core.md#evidence-bound-execution-receipt) (see [§8](references/execution-protocol.md#8-evidence-bound-execution-receipt-human--audit-ux): skills, checks, Candidate Lessons, residual risk).

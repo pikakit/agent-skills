@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [mfa, totp, recovery]
 applies_to: [web, mobile, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: NIST SP 800-63B Authentication and Lifecycle Management
     url: https://pages.nist.gov/800-63-4/sp800-63b.html
@@ -91,6 +91,8 @@ async function confirmMFA(userId: string, code: string) {
 ### Backup Codes
 
 ```typescript
+import crypto from 'node:crypto';
+
 function generateBackupCodes(count: number = 10): string[] {
   return Array.from({ length: count }, () =>
     crypto.randomBytes(4).toString('hex') // 8-char codes
@@ -122,26 +124,34 @@ async function useBackupCode(userId: string, code: string): Promise<boolean> {
 ## WebAuthn / Passkey for MFA
 
 ```typescript
-import { generateAuthenticationOptions, verifyAuthenticationResponse }
-  from '@simplewebauthn/server';
+import {
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+} from '@simplewebauthn/server';
 
-// Challenge generation (server)
+// Challenge generation (@simplewebauthn/server v13)
 const options = await generateAuthenticationOptions({
   rpID: 'example.com',
   allowCredentials: user.credentials.map(c => ({
-    id: c.credentialId,
-    type: 'public-key',
+    id: c.credentialId, // Base64URLString
+    transports: c.transports,
   })),
   userVerification: 'required',
 });
 
-// Verify response (server)
+// Verify response (consume expectedChallenge atomically via Redis GETDEL)
 const verification = await verifyAuthenticationResponse({
   response: clientResponse,
-  expectedChallenge: storedChallenge,
+  expectedChallenge,
   expectedOrigin: 'https://example.com',
   expectedRPID: 'example.com',
-  authenticator: storedCredential,
+  requireUserVerification: true,
+  credential: {
+    id: storedCredential.credentialId,
+    publicKey: new Uint8Array(storedCredential.publicKey),
+    counter: storedCredential.counter,
+    transports: storedCredential.transports,
+  },
 });
 ```
 
@@ -181,7 +191,3 @@ Test enrollment confirmation, replay, throttling, factor removal, recovery-code 
 | [jwt-deep.md](jwt-deep.md) | Token lifecycle after MFA |
 | [session.md](session.md) | Session management with MFA |
 | [SKILL.md](../SKILL.md) | Auth strategy decision tree |
-
----
-
-⚡ PikaKit v3.9.224

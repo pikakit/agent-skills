@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, test } from 'node:test';
 import {
     runProblemChecker,
@@ -28,6 +29,8 @@ import {
 import { isRunning, killProcessTree } from '../scripts/utils/process-manager.ts';
 
 const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+const tsxImport = pathToFileURL(require.resolve('tsx')).href;
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 async function temporaryDirectory(t: { after: (callback: () => Promise<void>) => void }): Promise<string> {
@@ -166,8 +169,11 @@ describe('repository secret scanner', () => {
         const root = await temporaryDirectory(t);
         await writeFile(path.join(root, 'clean.ts'), 'export const clean = true;\n', 'utf-8');
         const script = path.join(repoRoot, '.agent', 'skills', 'knowledge-compiler', 'scripts', 'secret-scanner.ts');
-        const tsxCli = path.join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-        const { stdout } = await execFileAsync(process.execPath, [tsxCli, script, root, '--json']);
+        const { stdout } = await execFileAsync(
+            process.execPath,
+            ['--import', tsxImport, script, root, '--json'],
+            { windowsHide: true },
+        );
         const parsed = JSON.parse(stdout) as { status: string; filesChecked: number };
         assert.equal(parsed.status, 'CLEAN');
         assert.equal(parsed.filesChecked, 1);

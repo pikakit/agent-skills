@@ -12,8 +12,8 @@
  * 5. Persistence Functions
  */
 
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { search, type SearchDomain } from './core.ts';
 import { loadCSV } from './utils/csv-loader.ts';
 import {
@@ -607,6 +607,58 @@ export function formatMarkdown(designSystem: DesignSystem): string {
 
 // ============ MAIN ENTRY POINT ============
 
+export interface PersistedDesignSystemResult {
+    status: 'success';
+    design_system_dir: string;
+    project_slug: string;
+    created_files: string[];
+}
+
+export interface GeneratedDesignSystemOutput {
+    designSystem: DesignSystem;
+    formatted: string;
+    persisted: PersistedDesignSystemResult | null;
+}
+
+export function sanitizeSlug(value: string, fallback = 'project'): string {
+    const slug = value
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return slug || fallback;
+}
+
+function isStrictlyInside(parentDir: string, childPath: string): boolean {
+    const rel = relative(parentDir, childPath);
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/**
+ * Generate a design system along with formatted text and optional persistence metadata.
+ */
+export async function generateDesignSystemResult(
+    query: string,
+    projectName: string | null = null,
+    outputFormat: 'ascii' | 'markdown' = 'ascii',
+    persist = false,
+    page: string | null = null,
+    outputDir: string | null = null
+): Promise<GeneratedDesignSystemOutput> {
+    const generator = new DesignSystemGenerator();
+    const designSystem = await generator.generate(query, projectName);
+
+    let persisted: PersistedDesignSystemResult | null = null;
+    if (persist) {
+        persisted = await persistDesignSystem(designSystem, page, outputDir, query);
+    }
+
+    const formatted = outputFormat === 'markdown'
+        ? formatMarkdown(designSystem)
+        : formatAsciiBox(designSystem);
+
+    return { designSystem, formatted, persisted };
+}
+
 /**
  * Main entry point for design system generation
  */
@@ -618,18 +670,15 @@ export async function generateDesignSystem(
     page: string | null = null,
     outputDir: string | null = null
 ): Promise<string> {
-    const generator = new DesignSystemGenerator();
-    const designSystem = await generator.generate(query, projectName);
-
-    // Persist to files if requested
-    if (persist) {
-        await persistDesignSystem(designSystem, page, outputDir, query);
-    }
-
-    if (outputFormat === 'markdown') {
-        return formatMarkdown(designSystem);
-    }
-    return formatAsciiBox(designSystem);
+    const result = await generateDesignSystemResult(
+        query,
+        projectName,
+        outputFormat,
+        persist,
+        page,
+        outputDir
+    );
+    return result.formatted;
 }
 
 // ============ ADVANCED PERSISTENCE FUNCTIONS ============
@@ -755,7 +804,7 @@ export function formatMasterMd(designSystem: DesignSystem): string {
     lines.push('  padding: 12px 24px;');
     lines.push('  border-radius: 8px;');
     lines.push('  font-weight: 600;');
-    lines.push('  transition: all 200ms ease;');
+    lines.push('  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;');
     lines.push('  cursor: pointer;');
     lines.push('}');
     lines.push('');
@@ -772,7 +821,7 @@ export function formatMasterMd(designSystem: DesignSystem): string {
     lines.push('  padding: 12px 24px;');
     lines.push('  border-radius: 8px;');
     lines.push('  font-weight: 600;');
-    lines.push('  transition: all 200ms ease;');
+    lines.push('  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;');
     lines.push('  cursor: pointer;');
     lines.push('}');
     lines.push('```');
@@ -787,7 +836,7 @@ export function formatMasterMd(designSystem: DesignSystem): string {
     lines.push('  border-radius: 12px;');
     lines.push('  padding: 24px;');
     lines.push('  box-shadow: var(--shadow-md);');
-    lines.push('  transition: all 200ms ease;');
+    lines.push('  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;');
     lines.push('  cursor: pointer;');
     lines.push('}');
     lines.push('');
@@ -812,7 +861,8 @@ export function formatMasterMd(designSystem: DesignSystem): string {
     lines.push('');
     lines.push('.input:focus {');
     lines.push(`  border-color: ${colors.primary || '#2563EB'};`);
-    lines.push('  outline: none;');
+    lines.push('  outline: 2px solid transparent;');
+    lines.push('  outline-offset: 2px;');
     lines.push(`  box-shadow: 0 0 0 3px ${colors.primary || '#2563EB'}20;`);
     lines.push('}');
     lines.push('```');
@@ -925,17 +975,26 @@ export async function persistDesignSystem(
     page: string | null = null,
     outputDir: string | null = null,
     pageQuery: string | null = null
-): Promise<{ status: 'success'; design_system_dir: string; created_files: string[] }> {
-    const baseDir = outputDir || process.cwd();
+): Promise<PersistedDesignSystemResult> {
+    const baseOutputDir = resolve(outputDir || process.cwd());
+    const designSystemRoot = resolve(baseOutputDir, 'design-system');
 
-    // Use project name for project-specific folder
-    const projectName = designSystem.project_name || 'default';
-    const projectSlug = projectName.toLowerCase().replace(/\s+/g, '-');
+    // Sanitize project name to prevent path traversal outside baseOutputDir
+    const projectName = designSystem.project_name || 'project';
+    const projectSlug = sanitizeSlug(projectName, 'project');
 
-    const designSystemDir = join(baseDir, 'design-system', projectSlug);
-    const pagesDir = join(designSystemDir, 'pages');
+    const designSystemDir = resolve(designSystemRoot, projectSlug);
+    if (!isStrictlyInside(baseOutputDir, designSystemDir) || !isStrictlyInside(designSystemRoot, designSystemDir)) {
+        throw new StudioError(
+            'ERR_INVALID_ARGUMENT',
+            `Refusing to write design system outside output directory: ${projectName}`,
+            true,
+            { baseOutputDir, designSystemDir }
+        );
+    }
 
-    const createdFiles = [];
+    const pagesDir = resolve(designSystemDir, 'pages');
+    const createdFiles: string[] = [];
 
     // Create directories
     await mkdir(designSystemDir, { recursive: true });
@@ -950,7 +1009,16 @@ export async function persistDesignSystem(
 
     // If page is specified, create intelligent page override file
     if (page) {
-        const pageFile = join(pagesDir, `${page.toLowerCase().replace(/\s+/g, '-')}.md`);
+        const pageSlug = sanitizeSlug(page, 'page');
+        const pageFile = resolve(pagesDir, `${pageSlug}.md`);
+        if (!isStrictlyInside(pagesDir, pageFile)) {
+            throw new StudioError(
+                'ERR_INVALID_ARGUMENT',
+                `Refusing to write page override outside pages directory: ${page}`,
+                true,
+                { pagesDir, pageFile }
+            );
+        }
         const pageContent = await formatPageOverrideMd(designSystem, page, pageQuery);
         await writeFile(pageFile, pageContent, 'utf-8');
         createdFiles.push(pageFile);
@@ -959,6 +1027,7 @@ export async function persistDesignSystem(
     return {
         status: 'success',
         design_system_dir: designSystemDir,
+        project_slug: projectSlug,
         created_files: createdFiles
     };
 }

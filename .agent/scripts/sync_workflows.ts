@@ -1,35 +1,139 @@
 #!/usr/bin/env node
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stringify } from 'yaml';
-import { WORKFLOW_CATALOG } from './workflow-catalog.ts';
-import type { SkillRoute, WorkflowSpec } from './utils/workflow-contract.ts';
+import { Document, isMap, isSeq } from 'yaml';
+import { protocolTierForWorkflow, WORKFLOW_CATALOG } from './workflow-catalog.ts';
+import {
+  routeEntrypoints,
+  type ExecutionMode,
+  type SkillRoute,
+  type WorkflowMetadata,
+  type WorkflowSpec,
+} from './utils/workflow-contract.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WORKFLOWS = join(ROOT, '.agent', 'workflows');
 
-function routeRow(mode: 'required' | 'conditional', route: SkillRoute): string {
-  const when = route.when?.map(value => `\`${value}\``).join(' OR ') ?? 'always';
-  const entrypoint = route.entrypoint ? `\`${route.entrypoint}\`` : '-';
-  return `| ${mode} | \`${route.id}\` | ${route.phases.join(', ')} | ${when} | ${route.capabilities.join('; ')} | ${entrypoint} |`;
+const FLOW_TOP_LEVEL_KEYS = new Set(['effort_profiles', 'platforms', 'side_effects', 'gates']);
+const FLOW_ROUTE_KEYS = new Set(['phases', 'capabilities', 'entrypoints', 'when']);
+
+function formatMetadataYaml(metadata: WorkflowMetadata): string {
+  const doc = new Document(metadata);
+  if (isMap(doc.contents)) {
+    for (const pair of doc.contents.items) {
+      const key = String(pair.key);
+      if (FLOW_TOP_LEVEL_KEYS.has(key) && isSeq(pair.value)) {
+        pair.value.flow = true;
+      }
+      if (key === 'skills' && isMap(pair.value)) {
+        for (const group of pair.value.items) {
+          if (!isSeq(group.value)) continue;
+          for (const routeNode of group.value.items) {
+            if (!isMap(routeNode)) continue;
+            for (const field of routeNode.items) {
+              const fieldKey = String(field.key);
+              if (FLOW_ROUTE_KEYS.has(fieldKey) && isSeq(field.value)) {
+                field.value.flow = true;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return doc.toString({ lineWidth: 0 }).trimEnd();
+}
+
+function compactRouteToken(route: SkillRoute): string {
+  const eps = routeEntrypoints(route);
+  const metaParts = eps.map(name => `\`${name}\``);
+  if (route.load_mode === 'on_failure') metaParts.push('lazy');
+  const epPart = metaParts.length > 0 ? ` [${metaParts.join(', ')}]` : '';
+  return `\`${route.id}\`${epPart}`;
+}
+
+function executionSection(workflowId: string, mode: ExecutionMode, rollbackNote?: string): string[] {
+  const protocolTier = protocolTierForWorkflow(workflowId);
+  const protocolLine = protocolTier === 'orchestration'
+    ? 'Follow [execution-core.md](references/execution-core.md) + [execution-orchestration.md](references/execution-orchestration.md) (index: [execution-protocol.md](references/execution-protocol.md)).'
+    : 'Follow [execution-core.md](references/execution-core.md) (fast-path bypass, JIT/lazy audits, bounded retries; index: [execution-protocol.md](references/execution-protocol.md)).';
+  const lines = [
+    '## Execution & Rollback',
+    '',
+    protocolLine,
+  ];
+  if (mode === 'advisory') {
+    lines.push('- Advisory/read-only contract: verify every claim against inspected repository files; do not mutate product source or fabricate command passes.');
+  } else if (mode === 'verification') {
+    lines.push('- Verification contract: Execute configured local tests and static auditors read-only with bounded timeouts; fail closed on errors or zero-test passes without downloading packages or mutating source.');
+  } else if (mode === 'service') {
+    lines.push('- Service lifecycle contract: persist PID, port, cwd, command, and process identity; bind loopback by default and stop only the verified owned process tree.');
+  } else if (mode === 'deployment') {
+    lines.push('- Deployment contract: Never run repository-wide reset, clean, or restore; require immutable artifact identity, pre-verified rollback deployment ID, and declared health probes.');
+  } else {
+    lines.push('- Mutation contract: Never run repository-wide reset, clean, or restore; use inner-loop targeted checks during iteration and outer-loop gates before completion, preserving unrelated edits.');
+  }
+  if (rollbackNote) lines.push(`- ${rollbackNote}`);
+  return lines;
 }
 
 export function renderWorkflow(spec: WorkflowSpec): string {
-  const metadata = stringify(spec.metadata, { lineWidth: 0 }).trimEnd();
-  const routes = [
-    ...spec.metadata.skills.required.map(route => routeRow('required', route)),
-    ...spec.metadata.skills.conditional.map(route => routeRow('conditional', route)),
-  ];
+  const metadata = formatMetadataYaml(spec.metadata);
+  const requiredSummary = spec.metadata.skills.required.map(compactRouteToken).join(', ');
+  const conditionalSummary = spec.metadata.skills.conditional.map(compactRouteToken).join(', ');
+  const isModes = spec.metadata.kind === 'modes';
+  const phaseHeading = isModes ? '## Modes' : '## Phases';
   const phases = spec.phases.map((phase, index) => {
+    const prefix = isModes ? '-' : `${index + 1}.`;
     const skillText = phase.skills.length > 0
-      ? ` Load ${phase.skills.map(skill => `\`${skill}\``).join(', ')} before this phase.`
+      ? ` *(JIT load: ${phase.skills.map(skill => `\`${skill}\``).join(', ')})*`
       : '';
-    return `${index + 1}. **${phase.name}**: ${phase.objective}${skillText}`;
+    return `${prefix} **${phase.name}**: ${phase.objective}${skillText}`;
   });
+  const approvalGates = spec.metadata.approval_gates ?? [];
+  const approvalSection = approvalGates.length > 0
+    ? [
+      '',
+      '## Approval Gates (Hard Stop)',
+      '',
+      ...approvalGates.map(gate => `- Before **${gate.before_phase}**: ${gate.requires}`),
+    ]
+    : [];
   const completion = spec.completion.map(item => `- ${item}`);
-  return `---\n${metadata}\n---\n\n# ${spec.title}\n\n> Generated by \`.agent/scripts/sync_workflows.ts\`. Edit the typed catalog, not this file.\n\n## Purpose\n\n${spec.purpose}\n\n## Skill Routing Contract\n\nResolve this workflow with \`npm run workflow:resolve -- ${spec.metadata.id}\` and pass only observed context values. Read every selected skill's \`SKILL.md\` completely before its first phase. Load referenced rules progressively. Do not invoke skipped skills.\n\n| Mode | Skill | Phases | Condition | Capability used | Entrypoint |\n|---|---|---|---|---|---|\n${routes.join('\n')}\n\nKnowledge skills provide instructions; they are not executable commands. Run executable or hybrid skills only through the declared entrypoint shown by the resolver. A missing required skill, capability, descriptor, or entrypoint is an error.\n\n## Phases\n\n${phases.join('\n')}\n\n## Execution Gates\n\n- Follow [the shared execution protocol](references/execution-protocol.md).\n- Use only installed project commands and local PikaKit entrypoints. Never download a missing checker during a run.\n- Record each check as \`passed\`, \`failed\`, \`skipped\`, \`error\`, or \`timeout\`.\n- Treat missing required tooling, spawn failures, timeouts, and zero executed checks as incomplete.\n- Report conditional tooling that is absent or does not match context as \`skipped/not_configured\`.\n\n## Rollback\n\nNever run repository-wide reset, clean, restore, or broad process-kill commands. Keep failed changes visible unless the owning executable created a byte-exact transaction snapshot. Roll back a deployment only by its recorded provider deployment ID.\n\n## Completion Gate\n\n${completion.join('\n')}\n\nReturn the selected skills, commands executed, changed files, evidence, skips, failures, and residual risk. Do not claim deployment, preview, accessibility, performance, or test readiness without direct evidence.\n`;
+  const mode: ExecutionMode = spec.metadata.execution_mode ?? 'mutation';
+  const lines = [
+    '---',
+    metadata,
+    '---',
+    '',
+    `# ${spec.title}`,
+    '',
+    spec.purpose,
+    '',
+    '## Skill Routing (JIT)',
+    '',
+    `Resolve via \`npm run workflow:resolve -- ${spec.metadata.id} --auto-context\` (or declarative YAML fallback in consumer repos). Read each selected skill's \`SKILL.md\` before its first active phase; skip unmatched conditional routes (see YAML \`when:\` predicates above).`,
+    '',
+    `- **Required:** ${requiredSummary}`,
+    ...(conditionalSummary ? [`- **Conditional:** ${conditionalSummary}`] : []),
+    '',
+    phaseHeading,
+    '',
+    ...phases,
+    ...approvalSection,
+    '',
+    ...executionSection(spec.metadata.id, mode, spec.rollbackNote),
+    '',
+    '## Completion Gate',
+    '',
+    ...completion,
+    '',
+    'Emit the [Evidence-Bound Execution Receipt](references/execution-core.md#evidence-bound-execution-receipt) (see [§8](references/execution-protocol.md#8-evidence-bound-execution-receipt-human--audit-ux): skills, checks, Candidate Lessons, residual risk).',
+    '',
+  ];
+  return lines.join('\n');
 }
 
 export function syncWorkflows(checkOnly = false, workflowsDirectory = WORKFLOWS): 0 | 1 {
@@ -72,5 +176,18 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function normalizeModulePath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const isMain = Boolean(
+  process.argv[1] && normalizeModulePath(process.argv[1]) === normalizeModulePath(fileURLToPath(import.meta.url)),
+);
 if (isMain) process.exitCode = main();

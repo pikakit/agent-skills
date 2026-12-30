@@ -1,5 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseDocument } from 'yaml';
 
 const STRUCTURED_REFERENCE_KEYS = new Set(['evidence', 'provenance', 'source', 'sources', 'artifact', 'artifacts']);
@@ -12,6 +13,7 @@ const INVENTORY_ROWS = {
   Invariants: 'invariants/',
 } as const;
 const ACTIVE_PREFIXES = Object.values(INVENTORY_ROWS);
+const LEXICAL_ACTIVE_PREFIXES = [...ACTIVE_PREFIXES, 'adr/', 'raw-signals/'];
 const LEGACY_INGEST_PATTERNS = [
   /\bPhase 0\.5\b/i,
   /\bGit scanner\s*\|\s*Active\b/i,
@@ -21,8 +23,11 @@ const LEGACY_INGEST_PATTERNS = [
   /\bpatterns? (?:are|will be) captured automatically\b/i,
 ];
 
+export type IssueSeverity = 'error' | 'warning';
+
 export interface KnowledgeIssue {
   code: string;
+  severity: IssueSeverity;
   file: string;
   message: string;
 }
@@ -50,18 +55,25 @@ export function redact(value: string, roots: string[] = []): string {
 }
 
 export function parseFrontmatter(content: string, file: string): Pick<MarkdownDocument, 'body' | 'metadata'> {
-  if (!content.startsWith('---\n') && !content.startsWith('---\r\n')) return { body: content, metadata: null };
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const clean = content.startsWith('\uFEFF') ? content.slice(1) : content;
+  if (!clean.startsWith('---\n') && !clean.startsWith('---\r\n')) return { body: clean, metadata: null };
+  const match = clean.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) throw new Error('frontmatter is not terminated');
   const parsed = parseDocument(match[1]);
   if (parsed.errors.length > 0) throw new Error(`invalid YAML frontmatter: ${parsed.errors[0]?.message ?? 'unknown error'}`);
   const value: unknown = parsed.toJS();
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`frontmatter in ${file} must be a mapping`);
-  return { body: content.slice(match[0].length), metadata: value as Record<string, unknown> };
+  return { body: clean.slice(match[0].length), metadata: value as Record<string, unknown> };
 }
 
-export function addIssue(issues: KnowledgeIssue[], code: string, file: string, message: string): void {
-  issues.push({ code, file, message: redact(message) });
+export function addIssue(
+  issues: KnowledgeIssue[],
+  code: string,
+  file: string,
+  message: string,
+  severity: IssueSeverity = 'error',
+): void {
+  issues.push({ code, severity, file, message: redact(message) });
 }
 
 function metadataString(metadata: Record<string, unknown>, key: string): string | undefined {
@@ -130,6 +142,19 @@ function validateConcept(document: MarkdownDocument, issues: KnowledgeIssue[]): 
   }
 }
 
+function isDurableArchitecturalMetadata(metadata: Record<string, unknown>): boolean {
+  const kind = metadataString(metadata, 'kind')?.toLowerCase();
+  const status = metadataString(metadata, 'status')?.toLowerCase();
+  const implementationStatus = metadataString(metadata, 'implementation_status')?.toLowerCase();
+  if (kind === 'decision') {
+    return status === 'accepted' && implementationStatus === 'implemented';
+  }
+  if (kind === 'invariant') {
+    return status === 'verified' || status === 'accepted';
+  }
+  return false;
+}
+
 function validateReviewPolicy(document: MarkdownDocument, issues: KnowledgeIssue[], now = new Date()): void {
   const metadata = document.metadata;
   if (!metadata) return;
@@ -146,8 +171,20 @@ function validateReviewPolicy(document: MarkdownDocument, issues: KnowledgeIssue
     return;
   }
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  if (reviewedAt.getTime() > today) addIssue(issues, 'REVIEW_FUTURE', document.relativePath, `last_verified is in the future: ${reviewed}`);
-  else if (today - reviewedAt.getTime() > interval * 86_400_000) addIssue(issues, 'REVIEW_STALE', document.relativePath, `review is older than ${interval} days`);
+  if (reviewedAt.getTime() > today) {
+    addIssue(issues, 'REVIEW_FUTURE', document.relativePath, `last_verified is in the future: ${reviewed}`);
+  } else if (today - reviewedAt.getTime() > interval * 86_400_000) {
+    const severity: IssueSeverity = isDurableArchitecturalMetadata(metadata) ? 'warning' : 'error';
+    addIssue(
+      issues,
+      'REVIEW_STALE',
+      document.relativePath,
+      severity === 'warning'
+        ? `durable artifact review is older than ${interval} days (retained in retrieval; schedule re-verification)`
+        : `review is older than ${interval} days`,
+      severity,
+    );
+  }
 }
 
 function validateContradictions(document: MarkdownDocument, issues: KnowledgeIssue[]): number {
@@ -171,11 +208,12 @@ function validateContradictions(document: MarkdownDocument, issues: KnowledgeIss
   return value.length;
 }
 
-export function validateDocument(document: MarkdownDocument, issues: KnowledgeIssue[]): number {
-  if (document.relativePath.startsWith('raw-signals/')) validateRawSignal(document, issues);
-  if (document.relativePath.startsWith('adr/')) validateAdr(document, issues);
+export function validateDocument(document: MarkdownDocument, issues: KnowledgeIssue[], now = new Date()): number {
+  const isVersioned = Boolean(document.metadata && metadataString(document.metadata, 'schema_version'));
+  if (document.relativePath.startsWith('raw-signals/') && !isVersioned) validateRawSignal(document, issues);
+  if (document.relativePath.startsWith('adr/') && !isVersioned) validateAdr(document, issues);
   if (document.relativePath.startsWith('concepts/')) validateConcept(document, issues);
-  validateReviewPolicy(document, issues);
+  validateReviewPolicy(document, issues, now);
   if (LEGACY_INGEST_PATTERNS.some(pattern => pattern.test(document.content))) {
     addIssue(issues, 'LEGACY_AUTO_INGEST', document.relativePath, 'automatic Git/session/threshold ingestion conflicts with evidence-backed conditional capture');
   }
@@ -251,7 +289,9 @@ export function validateIndexEntries(document: MarkdownDocument, allFiles: Set<s
   for (const match of document.content.matchAll(/`([^`\r\n]+\.md)`/gi)) {
     const entry = match[1] ?? '';
     const normalized = normalizePath(entry).replace(/^\.\//, '');
-    const candidates = normalized.includes('/') ? [normalized] : [...allFiles].filter(file => file === normalized || file.endsWith(`/${normalized}`));
+    const candidates = normalized.includes('/')
+      ? (allFiles.has(normalized) ? [normalized] : [])
+      : [...allFiles].filter(file => file === normalized || file.endsWith(`/${normalized}`));
     if (candidates.length === 0) addIssue(issues, 'INDEX_ENTRY_ORPHANED', document.relativePath, `index entry has no artifact: ${entry}`);
   }
 }
@@ -282,24 +322,183 @@ function linkedArtifacts(document: MarkdownDocument, root: string): Set<string> 
   return links;
 }
 
+function validateGeneratedCatalog(
+  catalogPath: string,
+  artifacts: string[],
+  allFiles: Set<string>,
+  issues: KnowledgeIssue[],
+): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(catalogPath, 'utf8'));
+  } catch (error: unknown) {
+    addIssue(issues, 'GENERATED_CATALOG_INVALID', 'generated/catalog.json', `invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const docs = (parsed && typeof parsed === 'object' ? (parsed as { documents?: unknown }).documents : undefined);
+  if (!Array.isArray(docs)) {
+    addIssue(issues, 'GENERATED_CATALOG_INVALID', 'generated/catalog.json', 'generated catalog must contain a documents array');
+    return;
+  }
+  const paths = new Set(
+    docs
+      .map(entry => (entry && typeof entry === 'object' ? (entry as { relativePath?: unknown }).relativePath : undefined))
+      .filter((value): value is string => typeof value === 'string'),
+  );
+  for (const artifact of artifacts) {
+    if (!paths.has(artifact)) {
+      addIssue(issues, 'GENERATED_CATALOG_STALE', 'generated/catalog.json', `active artifact is absent from generated catalog: ${artifact}`);
+    }
+  }
+  for (const entryPath of paths) {
+    if (!allFiles.has(entryPath)) {
+      addIssue(issues, 'GENERATED_CATALOG_STALE', 'generated/catalog.json', `generated catalog references missing artifact: ${entryPath}`);
+    }
+  }
+}
+
+function validateGeneratedGraph(
+  graphPath: string,
+  artifacts: string[],
+  allFiles: Set<string>,
+  issues: KnowledgeIssue[],
+): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(graphPath, 'utf8'));
+  } catch (error: unknown) {
+    addIssue(issues, 'GENERATED_GRAPH_INVALID', 'generated/graph.json', `invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const nodes = (parsed && typeof parsed === 'object' ? (parsed as { nodes?: unknown }).nodes : undefined);
+  if (!Array.isArray(nodes)) {
+    addIssue(issues, 'GENERATED_GRAPH_INVALID', 'generated/graph.json', 'generated graph must contain a nodes array');
+    return;
+  }
+  const paths = new Set(
+    nodes
+      .map(entry => (entry && typeof entry === 'object' ? (entry as { path?: unknown }).path : undefined))
+      .filter((value): value is string => typeof value === 'string'),
+  );
+  for (const artifact of artifacts) {
+    if (!paths.has(artifact)) {
+      addIssue(issues, 'GENERATED_GRAPH_STALE', 'generated/graph.json', `active artifact is absent from generated graph: ${artifact}`);
+    }
+  }
+  for (const nodePath of paths) {
+    if (!allFiles.has(nodePath)) {
+      addIssue(issues, 'GENERATED_GRAPH_STALE', 'generated/graph.json', `generated graph references missing artifact: ${nodePath}`);
+    }
+  }
+}
+
+function validateGeneratedLexical(
+  lexicalPath: string,
+  documents: MarkdownDocument[],
+  issues: KnowledgeIssue[],
+): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(lexicalPath, 'utf8'));
+  } catch (error: unknown) {
+    addIssue(issues, 'GENERATED_LEXICAL_INVALID', 'generated/lexical-index.json', `invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? parsed as Record<string, unknown>
+    : null;
+  const rawDocs = record?.documents;
+  const documentCount = record?.documentCount;
+  if (
+    !record
+    || !rawDocs
+    || typeof rawDocs !== 'object'
+    || Array.isArray(rawDocs)
+    || typeof documentCount !== 'number'
+    || !Number.isInteger(documentCount)
+    || documentCount < 0
+  ) {
+    addIssue(issues, 'GENERATED_LEXICAL_INVALID', 'generated/lexical-index.json', 'generated lexical index must declare integer documentCount and documents object');
+    return;
+  }
+
+  const indexedIds = new Set(Object.keys(rawDocs as Record<string, unknown>));
+  if (documentCount !== indexedIds.size) {
+    addIssue(
+      issues,
+      'GENERATED_LEXICAL_INVALID',
+      'generated/lexical-index.json',
+      `documentCount is ${documentCount}, expected ${indexedIds.size}`,
+    );
+  }
+
+  const expectedIds = new Set<string>();
+  for (const document of documents) {
+    if (!LEXICAL_ACTIVE_PREFIXES.some(prefix => document.relativePath.startsWith(prefix))) continue;
+    const id = (document.metadata && metadataString(document.metadata, 'id'))
+      || basename(document.relativePath, '.md');
+    expectedIds.add(id);
+  }
+
+  for (const id of expectedIds) {
+    if (!indexedIds.has(id)) {
+      addIssue(issues, 'GENERATED_LEXICAL_STALE', 'generated/lexical-index.json', `active artifact is absent from generated lexical index: ${id}`);
+    }
+  }
+  for (const id of indexedIds) {
+    if (!expectedIds.has(id)) {
+      addIssue(issues, 'GENERATED_LEXICAL_STALE', 'generated/lexical-index.json', `generated lexical index references missing artifact: ${id}`);
+    }
+  }
+}
+
 export function validateInventory(documents: MarkdownDocument[], allFiles: Set<string>, root: string, issues: KnowledgeIssue[]): void {
   const index = documents.find(document => document.relativePath === '_index.md');
   const graph = documents.find(document => document.relativePath === '_graph.md');
-  if (!index) addIssue(issues, 'INDEX_MISSING', '_index.md', 'knowledge index is required');
-  if (!graph) addIssue(issues, 'GRAPH_MISSING', '_graph.md', 'knowledge graph is required');
-  if (!index || !graph) return;
-  const indexLinks = linkedArtifacts(index, root);
-  const graphLinks = linkedArtifacts(graph, root);
-  const artifacts = [...allFiles].filter(file => ACTIVE_PREFIXES.some(prefix => file.startsWith(prefix)));
-  for (const artifact of artifacts) {
-    if (!indexLinks.has(artifact)) addIssue(issues, 'INDEX_ARTIFACT_MISSING', '_index.md', `artifact is absent from index: ${artifact}`);
-    if (!graphLinks.has(artifact)) addIssue(issues, 'GRAPH_BACKLINK_MISSING', '_graph.md', `artifact is absent from graph: ${artifact}`);
+  const catalogPath = join(root, 'generated', 'catalog.json');
+  const graphJsonPath = join(root, 'generated', 'graph.json');
+  const lexicalPath = join(root, 'generated', 'lexical-index.json');
+  const hasGeneratedCatalog = existsSync(catalogPath);
+  const hasGeneratedGraph = existsSync(graphJsonPath);
+  const hasGeneratedLexical = existsSync(lexicalPath);
+  const artifacts = [...allFiles].filter(file => ACTIVE_PREFIXES.some(prefix => file.startsWith(prefix))).sort();
+
+  if (hasGeneratedCatalog) validateGeneratedCatalog(catalogPath, artifacts, allFiles, issues);
+  if (hasGeneratedGraph) validateGeneratedGraph(graphJsonPath, artifacts, allFiles, issues);
+  if (hasGeneratedLexical) validateGeneratedLexical(lexicalPath, documents, issues);
+  else if (hasGeneratedCatalog || hasGeneratedGraph) {
+    addIssue(issues, 'GENERATED_LEXICAL_MISSING', 'generated/lexical-index.json', 'generated lexical index is missing while other generated artifacts exist');
   }
-  for (const [label, prefix] of Object.entries(INVENTORY_ROWS)) {
-    const expected = artifacts.filter(file => file.startsWith(prefix)).length;
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const match = index.content.match(new RegExp(`^\\|\\s*${escaped}\\s*\\|\\s*(\\d+)\\s*\\|`, 'mi'));
-    if (!match) addIssue(issues, 'INDEX_COUNT_MISSING', '_index.md', `missing inventory row: ${label}`);
-    else if (Number(match[1]) !== expected) addIssue(issues, 'INDEX_COUNT_STALE', '_index.md', `${label} is ${match[1]}, expected ${expected}`);
+
+  if (!index && !hasGeneratedCatalog) {
+    addIssue(issues, 'INDEX_MISSING', '_index.md', 'knowledge index is required (create _index.md or run compile --apply)');
+  }
+  if (!graph && !hasGeneratedGraph) {
+    addIssue(issues, 'GRAPH_MISSING', '_graph.md', 'knowledge graph is required (create _graph.md or run compile --apply)');
+  }
+
+  if (index) {
+    const indexLinks = linkedArtifacts(index, root);
+    for (const artifact of artifacts) {
+      if (!indexLinks.has(artifact)) addIssue(issues, 'INDEX_ARTIFACT_MISSING', '_index.md', `artifact is absent from index: ${artifact}`);
+    }
+    for (const [label, prefix] of Object.entries(INVENTORY_ROWS)) {
+      const expected = artifacts.filter(file => file.startsWith(prefix)).length;
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = index.content.match(new RegExp(`^\\|\\s*${escaped}\\s*\\|\\s*(\\d+)\\s*\\|`, 'mi'));
+      if (!match) addIssue(issues, 'INDEX_COUNT_MISSING', '_index.md', `missing inventory row: ${label}`);
+      else if (Number(match[1]) !== expected) addIssue(issues, 'INDEX_COUNT_STALE', '_index.md', `${label} is ${match[1]}, expected ${expected}`);
+    }
+    const totalMatch = index.content.match(/^\|\s*\*?\*?Total durable artifacts\*?\*?\s*\|\s*\*?\*?(\d+)\*?\*?\s*\|/mi);
+    if (totalMatch && Number(totalMatch[1]) !== artifacts.length) {
+      addIssue(issues, 'INDEX_COUNT_STALE', '_index.md', `Total durable artifacts is ${totalMatch[1]}, expected ${artifacts.length}`);
+    }
+  }
+
+  if (graph) {
+    const graphLinks = linkedArtifacts(graph, root);
+    for (const artifact of artifacts) {
+      if (!graphLinks.has(artifact)) addIssue(issues, 'GRAPH_BACKLINK_MISSING', '_graph.md', `artifact is absent from graph: ${artifact}`);
+    }
   }
 }

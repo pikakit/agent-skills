@@ -1,6 +1,8 @@
-import { readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { isAbsolute, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import type { FormatsPlugin } from 'ajv-formats';
 import type { KnowledgeIssue, MarkdownDocument } from './knowledge-validation.ts';
@@ -19,6 +21,7 @@ const ACTIVE_FOLDERS: Record<string, string> = {
   adr: 'decision',
   'raw-signals': 'signal',
 };
+const LEGACY_FOLDERS = new Set(['adr', 'raw-signals']);
 
 export interface ContractContext {
   repositoryRoot: string;
@@ -42,17 +45,64 @@ function schemaErrors(errors: ErrorObject[] | null | undefined): string {
     .join('; ');
 }
 
+function canonicalPath(value: string): string {
+  try {
+    return realpathSync(value);
+  } catch {
+    return resolve(value);
+  }
+}
+
+function hasRequiredSchemas(directory: string): boolean {
+  return existsSync(resolve(directory, 'knowledge.schema.json'))
+    && existsSync(resolve(directory, 'evidence.schema.json'));
+}
+
+export function resolveStandardsDirectory(
+  knowledgeRoot: string,
+  repositoryRoot: string,
+  explicitStandardsRoot?: string,
+): string {
+  const modulePath = fileURLToPath(import.meta.url);
+  const logicalDir = dirname(modulePath);
+  const realDir = dirname(canonicalPath(modulePath));
+  const candidates = [
+    ...(explicitStandardsRoot ? [resolve(explicitStandardsRoot)] : []),
+    resolve(knowledgeRoot, '..', 'standards'),
+    resolve(repositoryRoot, '.agent', 'standards'),
+    resolve(process.cwd(), '.agent', 'standards'),
+    resolve(logicalDir, '..', 'standards'),
+    resolve(logicalDir, '..', '..', 'standards'),
+    resolve(logicalDir, '../../../standards'),
+    resolve(logicalDir, '../../../../.agent/standards'),
+    resolve(realDir, '..', 'standards'),
+    resolve(realDir, '..', '..', 'standards'),
+    resolve(realDir, '../../../standards'),
+    resolve(realDir, '../../../../.agent/standards'),
+  ];
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    if (hasRequiredSchemas(candidate)) return candidate;
+  }
+  throw new Error('Unable to locate standards directory containing knowledge.schema.json and evidence.schema.json');
+}
+
 export function createContractContext(
   repositoryRoot: string,
   knowledgeRoot: string,
-  standardsRoot: string,
+  standardsRoot?: string,
 ): ContractContext {
+  const resolvedRepoRoot = resolve(repositoryRoot);
+  const resolvedKnowledgeRoot = resolve(knowledgeRoot);
+  const resolvedStandardsRoot = resolveStandardsDirectory(resolvedKnowledgeRoot, resolvedRepoRoot, standardsRoot);
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   addFormats(ajv);
-  const load = (name: string): object => JSON.parse(readFileSync(resolve(standardsRoot, name), 'utf8')) as object;
+  const load = (name: string): object => JSON.parse(readFileSync(resolve(resolvedStandardsRoot, name), 'utf8')) as object;
   return {
-    repositoryRoot: resolve(repositoryRoot),
-    knowledgeRoot: resolve(knowledgeRoot),
+    repositoryRoot: resolvedRepoRoot,
+    knowledgeRoot: resolvedKnowledgeRoot,
     validateKnowledge: ajv.compile(load('knowledge.schema.json')),
     validateEvidence: ajv.compile(load('evidence.schema.json')),
   };
@@ -68,6 +118,42 @@ function fileTarget(reference: string, context: ContractContext): string | null 
   const path = reference.split('#', 1)[0]?.trim() ?? '';
   if (!path || isAbsolute(path) || /^[a-z][a-z0-9+.-]*:/i.test(path)) return null;
   return resolve(context.repositoryRoot, path.replace(/^\.\//, ''));
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function validateLocalEvidenceFile(
+  ref: string,
+  document: MarkdownDocument,
+  context: ContractContext,
+  issues: KnowledgeIssue[],
+): void {
+  const pathPart = ref.split('#', 1)[0]?.trim() ?? '';
+  if (!/^(?:\.\.\/|\.\/)?evidence\//.test(pathPart)) return;
+  const target = pathPart.startsWith('../')
+    ? resolve(dirname(document.absolutePath), pathPart)
+    : resolve(context.knowledgeRoot, pathPart.replace(/^\.\//, ''));
+  if (!within(context.knowledgeRoot, target)) {
+    addIssue(issues, 'EVIDENCE_OUTSIDE_ROOT', document.relativePath, `evidence reference escapes knowledge root: ${ref}`);
+    return;
+  }
+  try {
+    if (!statSync(target).isFile()) {
+      addIssue(issues, 'EVIDENCE_NOT_FILE', document.relativePath, `evidence target is not a file: ${ref}`);
+    }
+  } catch {
+    addIssue(issues, 'EVIDENCE_MISSING', document.relativePath, `evidence target does not exist: ${ref}`);
+  }
 }
 
 function validateEvidenceReference(
@@ -97,12 +183,16 @@ function validateEvidenceReference(
     } catch {
       addIssue(issues, 'EVIDENCE_MISSING', document.relativePath, `evidence target does not exist: ${evidence.ref}`);
     }
+    return;
   }
   if (evidence.type === 'command_result' && (typeof evidence.digest !== 'string' || typeof evidence.verified_at !== 'string')) {
     addIssue(issues, 'COMMAND_EVIDENCE_UNVERIFIABLE', document.relativePath, 'command_result evidence requires digest and verified_at');
   }
-  if ((evidence.type === 'observation' || evidence.type === 'user_decision') && typeof evidence.note !== 'string') {
-    addIssue(issues, 'NARRATIVE_EVIDENCE_UNSCOPED', document.relativePath, `${evidence.type} evidence requires a note`);
+  if (evidence.type === 'observation' || evidence.type === 'user_decision') {
+    if (typeof evidence.note !== 'string' || evidence.note.trim() === '') {
+      addIssue(issues, 'NARRATIVE_EVIDENCE_UNSCOPED', document.relativePath, `${evidence.type} evidence requires a note`);
+    }
+    validateLocalEvidenceFile(evidence.ref, document, context, issues);
   }
 }
 
@@ -128,6 +218,14 @@ export function validateKnowledgeContract(
   const topLevel = document.relativePath.split('/')[0] ?? '';
   const expectedKind = ACTIVE_FOLDERS[topLevel];
   if (!expectedKind) return;
+  const hasSchemaVersion = Boolean(
+    document.metadata
+    && typeof document.metadata.schema_version === 'string'
+    && document.metadata.schema_version.trim() !== '',
+  );
+  if (LEGACY_FOLDERS.has(topLevel) && !hasSchemaVersion) {
+    return;
+  }
   if (!document.metadata) {
     addIssue(issues, 'KNOWLEDGE_METADATA_MISSING', document.relativePath, 'active knowledge requires schema-v1 frontmatter');
     return;
@@ -153,6 +251,21 @@ export function validateEvidenceRecord(
 ): void {
   if (!context.validateEvidence(value)) {
     addIssue(issues, 'EVIDENCE_SCHEMA_INVALID', file, schemaErrors(context.validateEvidence.errors));
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const { integrity, ...basis } = record;
+  const expectedDigest = createHash('sha256').update(canonicalJson(basis)).digest('hex');
+  const actualDigest = integrity && typeof integrity === 'object'
+    ? (integrity as { digest?: unknown }).digest
+    : undefined;
+  if (typeof actualDigest !== 'string' || actualDigest !== expectedDigest) {
+    addIssue(
+      issues,
+      'EVIDENCE_DIGEST_MISMATCH',
+      file,
+      `evidence integrity digest mismatch (expected ${expectedDigest}, found ${String(actualDigest)})`,
+    );
   }
 }
 

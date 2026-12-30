@@ -1,0 +1,3428 @@
+{
+  "counts": {
+    "entrypoints": 17,
+    "nested_skills": 3,
+    "rules": 5,
+    "skills": 58,
+    "top_level_skills": 55,
+    "workflows": 20
+  },
+  "rules": [
+    {
+      "activation": "conditional",
+      "id": "auto-knowledge-ingest",
+      "path": ".agent/rules/auto-knowledge-ingest.md",
+      "risk_tier": "high",
+      "summary": "Capture durable project knowledge only when current work produces a verified lesson useful beyond the immediate task. A trigger word, retry count, changed-file count, or commit history is never evidence by itself.",
+      "title": "Evidence-Backed Knowledge Capture"
+    },
+    {
+      "activation": "conditional",
+      "id": "autopilot",
+      "path": ".agent/rules/autopilot.md",
+      "risk_tier": "high",
+      "summary": "Apply only when the selected workflow is `/autopilot`. The workflow descriptor owns its routes, phases, approval gates, and completion contract; this rule defines multi-workstream authority boundaries.",
+      "title": "Autopilot Governance"
+    },
+    {
+      "activation": "always_on",
+      "id": "code-rules",
+      "path": ".agent/rules/code-rules.md",
+      "risk_tier": "high",
+      "summary": "Apply on any repository file edit. Classify risk from behavior, ownership, reversibility, and blast radius — not line or file count. Shared execution semantics live in execution-protocol.md.",
+      "title": "Source Mutation and Verification"
+    },
+    {
+      "activation": "always_on",
+      "id": "dynamic-skill-detection",
+      "path": ".agent/rules/dynamic-skill-detection.md",
+      "risk_tier": "high",
+      "summary": "Use workflow.schema.json and `.agent/catalog.json` as the single-read routing source across all 20 workflows (incl. `/migrate`). Never inject a skill from keyword similarity, stale inventory, or memory.",
+      "title": "Workflow and Skill Resolution"
+    },
+    {
+      "activation": "always_on",
+      "id": "gemini",
+      "path": ".agent/rules/GEMINI.md",
+      "risk_tier": "critical",
+      "summary": "Owns repository-wide authority and safety invariants; workflows, skills, and knowledge own their respective contracts.",
+      "title": "Workspace Authority and Safety"
+    }
+  ],
+  "schema_version": "1.0.0",
+  "skills": [
+    {
+      "capabilities": [
+        "browser workflow planning",
+        "interaction verification",
+        "stable element-reference guidance"
+      ],
+      "category": "agentic",
+      "description": "This skill should be used when the user asks to automate a browser, drive a multi-step web flow, or use stable element references for agent interaction.",
+      "entrypoints": {},
+      "id": "agent-browser",
+      "negative_triggers": [
+        "capture a one-off DevTools screenshot",
+        "scrape data without browser interaction",
+        "write a conventional Playwright test"
+      ],
+      "path": ".agent/skills/agent-browser/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "automate a browser flow",
+        "interact with a page using element references",
+        "plan agent browser automation"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "plan asset variants",
+        "review generated asset fitness",
+        "structure image prompts"
+      ],
+      "category": "design",
+      "description": "Image-generation prompt and asset workflow guidance for product, marketing, and technical visuals. Use when creating or iterating generated image assets. Do not use for UI architecture or copyrighted-style imitation.",
+      "entrypoints": {},
+      "id": "ai-artist",
+      "negative_triggers": [
+        "UI component architecture",
+        "copy an artist style",
+        "edit source code only"
+      ],
+      "path": ".agent/skills/ai-artist/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "generate image",
+        "image prompt",
+        "marketing visual",
+        "product illustration"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "llm-evals",
+        "llm-sdk-integration",
+        "prompt-injection-defense",
+        "rag-retrieval",
+        "structured-outputs",
+        "tool-use-design"
+      ],
+      "category": "agentic",
+      "description": "Build LLM and AI agent features with modern SDKs, structured outputs, tool loops, hybrid RAG, evals, and injection defense.",
+      "entrypoints": {},
+      "id": "ai-engineering",
+      "negative_triggers": [
+        "build a standalone MCP server protocol layer",
+        "configure generic CRUD APIs without LLM calls",
+        "generate Midjourney or Flux image prompts"
+      ],
+      "path": ".agent/skills/ai-engineering/SKILL.md",
+      "platforms": [
+        "cloud",
+        "edge",
+        "python",
+        "typescript"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "build an LLM or AI agent feature",
+        "defend against prompt injection",
+        "design structured outputs and tool calling",
+        "implement hybrid RAG retrieval",
+        "write LLM evals and regression gates"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "API security review",
+        "API style selection",
+        "compatibility planning",
+        "contract design"
+      ],
+      "category": "architecture",
+      "description": "Choose API styles, define OpenAPI/GraphQL/tRPC contracts, plan versioning, and review API security boundaries. Not for endpoint implementation or DB migrations.",
+      "entrypoints": {
+        "api-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/api-architect/scripts/api_contract_audit.ts"
+        }
+      },
+      "id": "api-architect",
+      "negative_triggers": [
+        "implement an existing endpoint",
+        "penetration-test a live API",
+        "write database migrations directly"
+      ],
+      "path": ".agent/skills/api-architect/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "choose an API style",
+        "design an API contract",
+        "plan API versioning",
+        "review an API boundary"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "account-recovery",
+        "authentication-design",
+        "authorization-design",
+        "token-lifecycle"
+      ],
+      "category": "security",
+      "description": "This skill should be used when the user asks to \"implement login\", \"choose OAuth or sessions\", \"design authorization\", \"add MFA\", or \"support passkeys\". Do not use it for vulnerability discovery, penetration testing, or general API design.",
+      "entrypoints": {},
+      "id": "auth-patterns",
+      "negative_triggers": [
+        "design an unauthenticated API",
+        "run a penetration test",
+        "scan for vulnerabilities"
+      ],
+      "path": ".agent/skills/auth-patterns/SKILL.md",
+      "platforms": [
+        "backend",
+        "mobile",
+        "web"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "add MFA",
+        "choose OAuth or sessions",
+        "design authorization",
+        "implement login",
+        "support passkeys"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "capture browser evidence",
+        "diagnose network and runtime failures",
+        "inspect accessibility state"
+      ],
+      "category": "quality",
+      "description": "Evidence-driven browser diagnosis with Chrome DevTools for DOM, accessibility, network, performance, and runtime behavior. Use for inspecting a running web page. Do not use for source-only review without a browser target.",
+      "entrypoints": {},
+      "id": "chrome-devtools",
+      "negative_triggers": [
+        "native mobile debugging",
+        "server shell diagnosis",
+        "source-only review"
+      ],
+      "path": ".agent/skills/chrome-devtools/SKILL.md",
+      "platforms": [
+        "web"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "Chrome DevTools",
+        "accessibility tree",
+        "browser performance",
+        "inspect webpage",
+        "network trace"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "pipeline-design",
+        "release-gating",
+        "rollback-planning",
+        "rollout-strategy"
+      ],
+      "category": "delivery",
+      "description": "Design CI pipelines, production rollouts, deployment gates, canary or blue-green releases, and rollback plans. Do not use for routine Git operations or simple Vercel-only releases without CI/CD gates.",
+      "entrypoints": {},
+      "id": "cicd-pipeline",
+      "negative_triggers": [
+        "configure Kubernetes reconciliation",
+        "deploy a simple Vercel-only project without CI/CD release gates",
+        "make a Git commit"
+      ],
+      "path": ".agent/skills/cicd-pipeline/SKILL.md",
+      "platforms": [
+        "cloud",
+        "containers",
+        "github-actions",
+        "gitlab-ci"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "add deployment gates",
+        "choose canary or blue-green",
+        "define rollback",
+        "design a CI pipeline",
+        "plan a production rollout"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "cloudflare-readiness",
+        "d1-migration-ordering",
+        "rollback-planning",
+        "workers-pages-deploy"
+      ],
+      "category": "delivery",
+      "description": "Deploy Cloudflare Workers, Pages, and D1 via Wrangler with binding parity, migration gates, and rollback. Not for Vercel or Kubernetes GitOps.",
+      "entrypoints": {
+        "wrangler-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/cloudflare-deploy/scripts/wrangler_audit.ts"
+        }
+      },
+      "id": "cloudflare-deploy",
+      "negative_triggers": [
+        "configure Kubernetes GitOps",
+        "deploy to Vercel",
+        "generic CI pipeline"
+      ],
+      "path": ".agent/skills/cloudflare-deploy/SKILL.md",
+      "platforms": [
+        "cloudflare",
+        "pages",
+        "workers"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "apply D1 migrations",
+        "deploy to Cloudflare Pages",
+        "deploy to Cloudflare Workers",
+        "run wrangler deploy or rollback"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "d1-sqlite-runtime",
+        "durable-objects",
+        "kv-r2-queues",
+        "workerd-runtime"
+      ],
+      "category": "backend",
+      "description": "Build Cloudflare Workers on workerd with isolate safety, SQLite Durable Objects, Hibernatable WebSockets, D1 batches, and KV/R2/Queues. Not for deploy-only work.",
+      "entrypoints": {
+        "wrangler-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/cloudflare-deploy/scripts/wrangler_audit.ts"
+        }
+      },
+      "id": "cloudflare-workers",
+      "negative_triggers": [
+        "Express Node.js server",
+        "Kubernetes clusters",
+        "deploy Cloudflare release only"
+      ],
+      "path": ".agent/skills/cloudflare-workers/SKILL.md",
+      "platforms": [
+        "cloudflare",
+        "edge",
+        "workers"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "Cloudflare D1 batch queries",
+        "Durable Objects SQLite WebSockets",
+        "KV R2 Queues bindings",
+        "build Cloudflare Worker API"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "change risk classification",
+        "doctrine enforcement",
+        "governance precedence",
+        "violation response"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to govern a breaking change, review a critical data boundary, resolve a doctrine conflict, or assess agent authority.",
+      "entrypoints": {},
+      "id": "code-constitution",
+      "negative_triggers": [
+        "format source code",
+        "perform a routine code review",
+        "scan source code for vulnerabilities"
+      ],
+      "path": ".agent/skills/code-constitution/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "assess agent authority",
+        "govern a breaking change",
+        "resolve a doctrine conflict",
+        "review a critical data boundary"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "apply maintainability practices",
+        "define verification evidence",
+        "scope implementation changes"
+      ],
+      "category": "quality",
+      "description": "Implementation discipline for scoped, maintainable, verified code changes. Use when writing or refactoring production code. Do not use for review-only requests or architecture decisions without implementation.",
+      "entrypoints": {},
+      "id": "code-craft",
+      "negative_triggers": [
+        "architecture proposal only",
+        "review only",
+        "visual design only"
+      ],
+      "path": ".agent/skills/code-craft/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "implement code",
+        "maintainability",
+        "production change",
+        "refactor code"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "assess test coverage and residual risk",
+        "identify actionable defects",
+        "rank findings by impact"
+      ],
+      "category": "quality",
+      "description": "Risk-prioritized code review for correctness, security, maintainability, tests, and regressions. Use to review a diff or pull request. Do not use when the primary request is to implement the change.",
+      "entrypoints": {},
+      "id": "code-review",
+      "negative_triggers": [
+        "implement feature",
+        "visual design critique",
+        "write code from scratch"
+      ],
+      "path": ".agent/skills/code-review/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "code review",
+        "find regressions",
+        "review diff",
+        "review pull request"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "context budget design",
+        "handoff specification",
+        "retrieval boundary design"
+      ],
+      "category": "agentic",
+      "description": "This skill should be used when the user asks to reduce agent context, design memory boundaries, or improve retrieval and handoff quality.",
+      "entrypoints": {},
+      "id": "context-engineering",
+      "negative_triggers": [
+        "implement an unrelated feature",
+        "optimize application runtime memory",
+        "summarize a single document"
+      ],
+      "path": ".agent/skills/context-engineering/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "design an agent memory strategy",
+        "improve multi-agent handoffs",
+        "reduce agent context usage"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "call-to-action design",
+        "claim review",
+        "conversion copy drafting",
+        "message hierarchy"
+      ],
+      "category": "content",
+      "description": "This skill should be used when the user asks to write conversion copy, revise a landing-page message, create an email campaign, or evaluate a call to action.",
+      "entrypoints": {},
+      "id": "copywriting",
+      "negative_triggers": [
+        "draft legal or medical claims",
+        "perform keyword research",
+        "write technical documentation"
+      ],
+      "path": ".agent/skills/copywriting/SKILL.md",
+      "platforms": [
+        "advertising",
+        "email",
+        "web"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "create an email campaign",
+        "evaluate a call to action",
+        "revise a landing-page message",
+        "write conversion copy"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "data-modeling",
+        "database-selection",
+        "indexing",
+        "migration-planning",
+        "query-analysis"
+      ],
+      "category": "data",
+      "description": "Design database schemas, choose databases, plan migrations, add indexes, and fix N+1 queries. Not for API transport or UI.",
+      "entrypoints": {
+        "schema-validate": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/data-modeler/scripts/schema_validator.ts"
+        }
+      },
+      "id": "data-modeler",
+      "negative_triggers": [
+        "administer a database server",
+        "build application UI",
+        "design API transport"
+      ],
+      "path": ".agent/skills/data-modeler/SKILL.md",
+      "platforms": [
+        "managed-databases",
+        "postgresql",
+        "sqlite"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "add an index",
+        "choose a database",
+        "design a database schema",
+        "fix an N+1 query",
+        "plan a migration"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "form falsifiable hypotheses",
+        "trace failures to origin",
+        "verify fixes against regressions"
+      ],
+      "category": "quality",
+      "description": "Systematic software debugging through reproduction, evidence, root-cause tracing, and regression verification. Use for unexplained failures or flaky behavior. Do not use for feature design without a failure to diagnose.",
+      "entrypoints": {},
+      "id": "debug-pro",
+      "negative_triggers": [
+        "code style review",
+        "new feature design",
+        "visual design only"
+      ],
+      "path": ".agent/skills/debug-pro/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "debug failure",
+        "flaky test",
+        "regression",
+        "root cause",
+        "unexpected behavior"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "map validation boundaries",
+        "place complementary controls",
+        "verify bypass resistance"
+      ],
+      "category": "quality",
+      "description": "Layered validation guidance for preventing invalid state from crossing trust and ownership boundaries. Use after tracing a defect to malformed or unsafe data. Do not use as a substitute for root-cause analysis.",
+      "entrypoints": {},
+      "id": "debug-pro/defense-in-depth",
+      "negative_triggers": [
+        "performance-only issue",
+        "unknown root cause",
+        "visual regression"
+      ],
+      "path": ".agent/skills/debug-pro/defense-in-depth/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "defense in depth",
+        "invalid state",
+        "trust boundary",
+        "validation layers"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "isolate the earliest invariant violation",
+        "trace data and control flow",
+        "verify the causal fix"
+      ],
+      "category": "quality",
+      "description": "Backward tracing workflow for locating the first incorrect state transition that caused a visible failure. Use when a symptom appears far from its origin. Do not use when no reproducible evidence exists yet.",
+      "entrypoints": {},
+      "id": "debug-pro/root-cause-tracing",
+      "negative_triggers": [
+        "design critique",
+        "feature planning",
+        "no reproduction"
+      ],
+      "path": ".agent/skills/debug-pro/root-cause-tracing/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "call chain",
+        "find polluter",
+        "first bad state",
+        "trace root cause"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "report residual risk accurately",
+        "run bounded verification",
+        "select final evidence"
+      ],
+      "category": "quality",
+      "description": "Completion-gate guidance requiring fresh command output and behavior evidence before success claims. Use before reporting engineering work complete. Do not use as a replacement for selecting the correct test strategy.",
+      "entrypoints": {},
+      "id": "debug-pro/verification-before-completion",
+      "negative_triggers": [
+        "initial planning",
+        "test strategy design",
+        "unrelated status update"
+      ],
+      "path": ".agent/skills/debug-pro/verification-before-completion/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "acceptance evidence",
+        "final validation",
+        "proof before done",
+        "verify completion"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "define accessible tokens",
+        "review motion and visual hierarchy",
+        "specify component governance"
+      ],
+      "category": "design",
+      "description": "Accessible design-system architecture for tokens, typography, color, motion, components, and governance. Not for artwork or React state.",
+      "entrypoints": {
+        "ux-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/design-system/scripts/ux_audit.ts"
+        }
+      },
+      "id": "design-system",
+      "negative_triggers": [
+        "React state logic",
+        "mobile build configuration",
+        "one-off illustration"
+      ],
+      "path": ".agent/skills/design-system/SKILL.md",
+      "platforms": [
+        "android",
+        "ios",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "color system",
+        "component library",
+        "design system",
+        "design tokens",
+        "typography scale"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "ADR authoring",
+        "API documentation",
+        "README structure",
+        "changelog structure",
+        "diagram documentation"
+      ],
+      "category": "content",
+      "description": "This skill should be used when the user asks to draft a README, document an API, record an architecture decision, create a changelog, or structure a Mermaid diagram.",
+      "entrypoints": {},
+      "id": "doc-templates",
+      "negative_triggers": [
+        "design an API contract",
+        "implement a documentation website",
+        "write marketing copy"
+      ],
+      "path": ".agent/skills/doc-templates/SKILL.md",
+      "platforms": [
+        "Mermaid",
+        "OpenAPI",
+        "markdown"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "create a changelog",
+        "document an API",
+        "draft a README",
+        "record an architecture decision",
+        "structure a Mermaid diagram"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "choose accessible locators",
+        "design resilient browser tests",
+        "diagnose E2E flakiness"
+      ],
+      "category": "quality",
+      "description": "End-to-end browser automation guidance for stable, accessible, observable user-journey tests. Use for browser test architecture and flaky E2E diagnosis. Do not use for unit-test-only work or manual browser inspection.",
+      "entrypoints": {},
+      "id": "e2e-automation",
+      "negative_triggers": [
+        "manual browser inspection",
+        "native mobile test",
+        "unit test only"
+      ],
+      "path": ".agent/skills/e2e-automation/SKILL.md",
+      "platforms": [
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "Playwright",
+        "browser automation",
+        "end-to-end test",
+        "flaky E2E",
+        "user journey test"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "progress reporting",
+        "result summarization",
+        "validation evidence formatting"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to report task progress, summarize agent routing, explain validation status, or produce an auditable execution result.",
+      "entrypoints": {},
+      "id": "execution-reporter",
+      "negative_triggers": [
+        "diagnose a code failure",
+        "execute a task",
+        "select a specialist agent"
+      ],
+      "path": ".agent/skills/execution-reporter/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "explain validation status",
+        "produce an execution report",
+        "report task progress",
+        "summarize agent routing"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "2D/3D and WebGPU rendering",
+        "audio mobile and XR budgets",
+        "authoritative multiplayer",
+        "fixed-timestep simulation",
+        "game architecture routing",
+        "release verification"
+      ],
+      "category": "game",
+      "description": "Architect games across 2D, 3D, WebGPU, mobile, desktop, XR, and multiplayer with deterministic loops and frame budgets. Do not use for non-game web apps or standalone backend services.",
+      "entrypoints": {},
+      "id": "game-development",
+      "negative_triggers": [
+        "build a non-game web application",
+        "create only a static illustration",
+        "profile a general backend service"
+      ],
+      "path": ".agent/skills/game-development/SKILL.md",
+      "platforms": [
+        "XR",
+        "console",
+        "desktop",
+        "mobile",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "architect a game",
+        "choose a game platform workflow",
+        "coordinate game subsystems",
+        "route game-development work"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "branch-management",
+        "commit-planning",
+        "history-recovery",
+        "pull-request-preparation"
+      ],
+      "category": "delivery",
+      "description": "This skill should be used when the user asks to \"create a commit\", \"prepare a pull request\", \"choose a branch strategy\", \"rebase a branch\", or \"recover Git history\". Do not use it for deployment pipeline design or code-review findings.",
+      "entrypoints": {},
+      "id": "git-workflow",
+      "negative_triggers": [
+        "configure GitOps reconciliation",
+        "design a deployment pipeline",
+        "review code quality"
+      ],
+      "path": ".agent/skills/git-workflow/SKILL.md",
+      "platforms": [
+        "git",
+        "github",
+        "gitlab"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "choose a branch strategy",
+        "create a commit",
+        "prepare a pull request",
+        "rebase a branch",
+        "recover Git history"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "drift-control",
+        "environment-promotion",
+        "gitops-security",
+        "reconciliation-design"
+      ],
+      "category": "delivery",
+      "description": "This skill should be used when the user asks to \"set up GitOps\", \"configure Argo CD\", \"configure Flux\", \"design Kubernetes promotion\", or \"control reconciliation drift\". Do not use it for non-Kubernetes CI or simple hosted deployment.",
+      "entrypoints": {},
+      "id": "gitops",
+      "negative_triggers": [
+        "deploy a static site",
+        "design non-Kubernetes CI",
+        "make a Git commit"
+      ],
+      "path": ".agent/skills/gitops/SKILL.md",
+      "platforms": [
+        "argocd",
+        "flux",
+        "kubernetes"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "configure Argo CD",
+        "configure Flux",
+        "control reconciliation drift",
+        "design Kubernetes promotion",
+        "set up GitOps"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "ADK agent selection",
+        "deployment planning",
+        "multi-agent composition",
+        "typed tool design"
+      ],
+      "category": "agentic",
+      "description": "This skill should be used when the user asks to design a Python agent with Google ADK, compose ADK agents, or expose typed ADK tools.",
+      "entrypoints": {},
+      "id": "google-adk-python",
+      "negative_triggers": [
+        "build an agent with another framework",
+        "configure a generic REST API",
+        "write general Python code"
+      ],
+      "path": ".agent/skills/google-adk-python/SKILL.md",
+      "platforms": [
+        "google-cloud",
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "build a Python agent with Google ADK",
+        "compose Google ADK agents",
+        "create a typed ADK tool"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "assumption testing",
+        "decision framing",
+        "option comparison",
+        "requirement elicitation"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to clarify an ambiguous product idea, compare architecture options, discover hidden constraints, or frame an uncertain problem.",
+      "entrypoints": {},
+      "id": "idea-storm",
+      "negative_triggers": [
+        "answer a factual question",
+        "fix a narrow reproducible bug",
+        "implement a fully specified change"
+      ],
+      "path": ".agent/skills/idea-storm/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "clarify an ambiguous product idea",
+        "compare architecture options",
+        "discover hidden constraints",
+        "frame an uncertain problem"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "contextual retrieval",
+        "deterministic compilation",
+        "evidence capture",
+        "gated promotion",
+        "secret prefilter"
+      ],
+      "category": "knowledge",
+      "description": "Capture verified lessons, promote knowledge, compile indexes.",
+      "entrypoints": {
+        "knowledge": {
+          "args_template": [
+            "status",
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": false,
+          "script": ".agent/skills/knowledge-compiler/scripts/knowledge.ts"
+        },
+        "secret-scan": {
+          "args_template": [
+            "--all",
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/knowledge-compiler/scripts/secret-scanner.ts"
+        }
+      },
+      "id": "knowledge-compiler",
+      "negative_triggers": [
+        "create a skill",
+        "lint knowledge"
+      ],
+      "path": ".agent/skills/knowledge-compiler/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "capture verified lesson",
+        "compile knowledge index",
+        "promote project knowledge"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "evidence-backed architecture mapping",
+        "graph modeling",
+        "impact analysis",
+        "semantic dependency analysis"
+      ],
+      "category": "architecture",
+      "description": "This skill should be used when the user asks to trace symbol usage, map code dependencies, assess refactoring impact, or model repository relationships.",
+      "entrypoints": {},
+      "id": "knowledge-graph",
+      "negative_triggers": [
+        "design a greenfield architecture",
+        "perform an automated refactor",
+        "search for a literal string"
+      ],
+      "path": ".agent/skills/knowledge-graph/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "assess refactoring impact",
+        "build a code relationship graph",
+        "find all usages of a symbol",
+        "map repository dependencies"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "contradiction reporting",
+        "evidence coverage review",
+        "link integrity review",
+        "staleness detection"
+      ],
+      "category": "knowledge",
+      "description": "This skill should be used when the user asks to audit project knowledge for stale claims, broken links, contradictions, or missing evidence.",
+      "entrypoints": {
+        "lint": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/knowledge-linter/scripts/audit_knowledge.ts"
+        }
+      },
+      "id": "knowledge-linter",
+      "negative_triggers": [
+        "compile new knowledge",
+        "create a reusable skill",
+        "lint source code"
+      ],
+      "path": ".agent/skills/knowledge-linter/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "audit knowledge evidence",
+        "check knowledge links",
+        "find stale project knowledge",
+        "lint the knowledge base"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "checkpoint planning",
+        "handoff control",
+        "phase orchestration",
+        "rollback coordination"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to coordinate a multi-phase implementation, manage checkpoints and rollback, sequence multiple agents, or run an end-to-end delivery workflow.",
+      "entrypoints": {},
+      "id": "lifecycle-orchestrator",
+      "negative_triggers": [
+        "answer a code question",
+        "make a single-file edit",
+        "write a task plan without execution"
+      ],
+      "path": ".agent/skills/lifecycle-orchestrator/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "coordinate a multi-phase implementation",
+        "manage checkpoints and rollback",
+        "run an end-to-end delivery workflow",
+        "sequence multiple agents"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "MCP capability design",
+        "evaluation design",
+        "server implementation guidance",
+        "tool contract review"
+      ],
+      "category": "agentic",
+      "description": "This skill should be used when the user asks to design, implement, review, or evaluate a Model Context Protocol server and its tools.",
+      "entrypoints": {},
+      "id": "mcp-builder",
+      "negative_triggers": [
+        "call an existing MCP tool",
+        "design a non-MCP HTTP API",
+        "manage configured MCP servers"
+      ],
+      "path": ".agent/skills/mcp-builder/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "build an MCP server",
+        "design MCP tools",
+        "evaluate MCP tool usability",
+        "review an MCP server"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "MCP capability discovery",
+        "invocation risk assessment",
+        "protocol troubleshooting",
+        "tool routing"
+      ],
+      "category": "agentic",
+      "description": "This skill should be used when the user asks to discover configured MCP capabilities, inspect an MCP server, or plan safe MCP tool invocation.",
+      "entrypoints": {},
+      "id": "mcp-management",
+      "negative_triggers": [
+        "build a new MCP server",
+        "design an HTTP API",
+        "install an untrusted MCP server"
+      ],
+      "path": ".agent/skills/mcp-management/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "inspect an MCP server",
+        "invoke an MCP tool safely",
+        "list configured MCP tools",
+        "route across MCP servers"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "media tool selection",
+        "non-destructive command planning",
+        "quality verification"
+      ],
+      "category": "operations",
+      "description": "This skill should be used when the user asks to convert, inspect, resize, transcode, or optimize video, audio, or raster image files.",
+      "entrypoints": {},
+      "id": "media-processing",
+      "negative_triggers": [
+        "design UI assets",
+        "generate a new image from a prompt",
+        "optimize a web page without source media"
+      ],
+      "path": ".agent/skills/media-processing/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "convert an audio file",
+        "inspect media metadata",
+        "resize an image",
+        "transcode a video"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "review mobile accessibility",
+        "select platform interaction patterns",
+        "specify mobile navigation and layout"
+      ],
+      "category": "mobile",
+      "description": "Platform-aware iOS and Android UX for navigation, touch targets, accessibility, typography, and mobile layouts. Not for build or release work.",
+      "entrypoints": {
+        "mobile-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/mobile-design/scripts/mobile_audit.ts"
+        }
+      },
+      "id": "mobile-design",
+      "negative_triggers": [
+        "backend-only service",
+        "desktop-only web layout",
+        "mobile build pipeline"
+      ],
+      "path": ".agent/skills/mobile-design/SKILL.md",
+      "platforms": [
+        "android",
+        "ios"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "Android design",
+        "iOS design",
+        "mobile UX",
+        "mobile navigation",
+        "touch target"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "choose a mobile implementation path",
+        "plan test and release gates",
+        "review lifecycle and platform integration"
+      ],
+      "category": "mobile",
+      "description": "Production mobile engineering guidance for native iOS, native Android, React Native, and Flutter. Use for implementation, lifecycle, deep links, notifications, testing, and release readiness. Do not use for design-only requests.",
+      "entrypoints": {},
+      "id": "mobile-developer",
+      "negative_triggers": [
+        "backend-only API",
+        "design-only mobile mockup",
+        "responsive website"
+      ],
+      "path": ".agent/skills/mobile-developer/SKILL.md",
+      "platforms": [
+        "android",
+        "ios"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "Flutter",
+        "Jetpack Compose",
+        "React Native",
+        "SwiftUI",
+        "mobile application"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "diagnose hydration and bundle issues",
+        "review route and data-access code",
+        "select rendering and caching boundaries"
+      ],
+      "category": "frontend",
+      "description": "Production Next.js App Router architecture for rendering, data access, caching, routing, and deployment boundaries. Not for plain React or CSS-only work.",
+      "entrypoints": {
+        "nextjs-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/nextjs-pro/scripts/nextjs_audit.ts"
+        }
+      },
+      "id": "nextjs-pro",
+      "negative_triggers": [
+        "CSS-only styling",
+        "framework-neutral React component",
+        "native mobile application"
+      ],
+      "path": ".agent/skills/nextjs-pro/SKILL.md",
+      "platforms": [
+        "node",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "App Router",
+        "Next.js",
+        "Next.js caching",
+        "Server Component",
+        "route handler"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "async-design",
+        "framework-selection",
+        "runtime-hardening",
+        "service-architecture",
+        "testing"
+      ],
+      "category": "backend",
+      "description": "This skill should be used when the user asks to \"build a Node.js service\", \"choose a Node framework\", \"fix event-loop blocking\", \"design async code\", or \"harden a Node API\". Do not use it for browser UI or database schema design.",
+      "entrypoints": {},
+      "id": "nodejs-pro",
+      "negative_triggers": [
+        "build a browser component",
+        "design a database schema",
+        "write a Python service"
+      ],
+      "path": ".agent/skills/nodejs-pro/SKILL.md",
+      "platforms": [
+        "containers",
+        "nodejs",
+        "serverless"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "build a Node.js service",
+        "choose a Node framework",
+        "design async code",
+        "fix event-loop blocking",
+        "harden a Node API"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "instrumentation planning",
+        "sampling design",
+        "signal verification",
+        "telemetry architecture"
+      ],
+      "category": "operations",
+      "description": "This skill should be used when the user asks to instrument a service, design telemetry, correlate logs and traces, or define service-level alerting.",
+      "entrypoints": {},
+      "id": "observability",
+      "negative_triggers": [
+        "inspect a single local exception",
+        "optimize code without measurements",
+        "provision a server"
+      ],
+      "path": ".agent/skills/observability/SKILL.md",
+      "platforms": [
+        "cloud",
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "define service-level alerts",
+        "design logs metrics and traces",
+        "instrument a service with OpenTelemetry"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "engagement-planning",
+        "evidence-handling",
+        "remediation-reporting",
+        "threat-emulation"
+      ],
+      "category": "security",
+      "description": "This skill should be used when the user asks to \"plan an authorized penetration test\", \"design a red-team exercise\", \"map ATT&CK techniques\", or \"write a finding report\". Do not use it without explicit scope or for defensive source scanning.",
+      "entrypoints": {},
+      "id": "offensive-sec",
+      "negative_triggers": [
+        "implement authentication",
+        "scan source code defensively",
+        "test an unowned target"
+      ],
+      "path": ".agent/skills/offensive-sec/SKILL.md",
+      "platforms": [
+        "api",
+        "cloud",
+        "enterprise",
+        "web"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "design a red-team exercise",
+        "map ATT&CK techniques",
+        "plan an authorized penetration test",
+        "write a finding report"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "establish performance baselines",
+        "identify bottlenecks",
+        "verify improvements and regressions"
+      ],
+      "category": "quality",
+      "description": "Measurement-first performance engineering for web, Node.js, databases, caching, and resource use. Use when latency, throughput, memory, or Core Web Vitals are the target. Do not use for speculative optimization without a measured baseline.",
+      "entrypoints": {},
+      "id": "perf-optimizer",
+      "negative_triggers": [
+        "functional bug without performance evidence",
+        "no performance objective",
+        "style-only refactor"
+      ],
+      "path": ".agent/skills/perf-optimizer/SKILL.md",
+      "platforms": [
+        "node",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "CPU profiling",
+        "Core Web Vitals",
+        "bundle size",
+        "latency",
+        "memory profile",
+        "performance optimization",
+        "throughput"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "bounded auto-fix",
+        "diagnostic classification",
+        "regression rollback"
+      ],
+      "category": "quality",
+      "description": "Runs bounded TypeScript diagnostics and transactional local auto-fixes. Use after source changes, before completion, or when TypeScript diagnostics must be classified. NOT for semantic debugging or broad code review.",
+      "entrypoints": {
+        "check": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/problem-checker/scripts/check_problems.ts"
+        }
+      },
+      "id": "problem-checker",
+      "negative_triggers": [
+        "architectural code review",
+        "root cause investigation"
+      ],
+      "path": ".agent/skills/problem-checker/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "node",
+        "windows"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "TypeScript diagnostics",
+        "pre-completion error gate",
+        "transactional auto-fix"
+      ],
+      "type": "executable"
+    },
+    {
+      "capabilities": [
+        "acceptance design",
+        "dependency mapping",
+        "risk planning",
+        "task decomposition"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to plan a multi-step feature, decompose a refactor, sequence dependent work, or define implementation acceptance criteria.",
+      "entrypoints": {},
+      "id": "project-planner",
+      "negative_triggers": [
+        "answer a factual question",
+        "apply a trivial edit",
+        "report task progress"
+      ],
+      "path": ".agent/skills/project-planner/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "decompose a refactor",
+        "define implementation acceptance criteria",
+        "plan a multi-step feature",
+        "sequence dependent work"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "async-design",
+        "framework-selection",
+        "service-architecture",
+        "testing",
+        "typed-python"
+      ],
+      "category": "backend",
+      "description": "This skill should be used when the user asks to \"build a Python service\", \"choose FastAPI or Django\", \"type a Python project\", \"design asyncio code\", or \"test a Python backend\". Do not use it for Node.js or general agent orchestration.",
+      "entrypoints": {},
+      "id": "python-pro",
+      "negative_triggers": [
+        "build a Node.js service",
+        "design a database schema",
+        "orchestrate AI agents"
+      ],
+      "path": ".agent/skills/python-pro/SKILL.md",
+      "platforms": [
+        "containers",
+        "python",
+        "serverless"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "build a Python service",
+        "choose FastAPI or Django",
+        "design asyncio code",
+        "test a Python backend",
+        "type a Python project"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "design component boundaries",
+        "diagnose rendering behavior",
+        "review hook and state usage"
+      ],
+      "category": "frontend",
+      "description": "Production React component, hook, state, accessibility, and rendering guidance. Use for React or TSX component architecture. Do not use for Next.js routing, native mobile UI, or CSS-only styling.",
+      "entrypoints": {},
+      "id": "react-pro",
+      "negative_triggers": [
+        "CSS-only styling",
+        "Next.js route",
+        "native mobile UI"
+      ],
+      "path": ".agent/skills/react-pro/SKILL.md",
+      "platforms": [
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "React component",
+        "React hook",
+        "React rendering",
+        "React state",
+        "TSX"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "dependency-audit",
+        "risk-triage",
+        "secret-detection",
+        "source-review",
+        "threat-modeling"
+      ],
+      "category": "security",
+      "description": "Review source security, audit dependencies, threat-model apps, check OWASP risks, and prioritize vulnerabilities. Not for pentests or login flows.",
+      "entrypoints": {
+        "security-audit": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/security-scanner/scripts/security_audit.ts"
+        }
+      },
+      "id": "security-scanner",
+      "negative_triggers": [
+        "conduct a penetration test",
+        "general code review",
+        "implement login"
+      ],
+      "path": ".agent/skills/security-scanner/SKILL.md",
+      "platforms": [
+        "api",
+        "cloud",
+        "repository",
+        "web"
+      ],
+      "risk_tier": "critical",
+      "triggers": [
+        "audit dependencies",
+        "check OWASP risks",
+        "prioritize vulnerabilities",
+        "review source security",
+        "threat-model an application"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "crawlability review",
+        "indexing diagnostics",
+        "metadata review",
+        "structured data design"
+      ],
+      "category": "content",
+      "description": "Audit technical SEO, improve search snippets, design structured data, and diagnose indexing and crawling issues. Not for runtime profiling or copywriting.",
+      "entrypoints": {
+        "seo-check": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/seo-optimizer/scripts/seo_checker.ts"
+        }
+      },
+      "id": "seo-optimizer",
+      "negative_triggers": [
+        "guarantee a search ranking",
+        "profile runtime performance",
+        "write long-form marketing content"
+      ],
+      "path": ".agent/skills/seo-optimizer/SKILL.md",
+      "platforms": [
+        "Google Search",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "audit technical SEO",
+        "design structured data",
+        "diagnose indexing and crawling issues",
+        "improve search snippets"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "capacity planning",
+        "host diagnosis",
+        "operational rollback design",
+        "service lifecycle planning"
+      ],
+      "category": "operations",
+      "description": "Operate Linux/local services, supervise processes, diagnose host resources, and plan capacity. Not for CI or app debugging.",
+      "entrypoints": {
+        "auto-preview": {
+          "args_template": [
+            "status",
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": false,
+          "script": ".agent/scripts/auto_preview.ts"
+        }
+      },
+      "id": "server-ops",
+      "negative_triggers": [
+        "build a deployment pipeline",
+        "debug application source code",
+        "instrument application telemetry"
+      ],
+      "path": ".agent/skills/server-ops/SKILL.md",
+      "platforms": [
+        "containers",
+        "kubernetes",
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "configure process supervision",
+        "diagnose server resources",
+        "manage local preview lifecycle",
+        "operate a Linux service",
+        "plan server capacity"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "quoting and error handling",
+        "safe command composition",
+        "script verification",
+        "shell portability review"
+      ],
+      "category": "operations",
+      "description": "This skill should be used when the user asks to write, review, harden, or troubleshoot a Bash or POSIX shell script on Unix-like systems.",
+      "entrypoints": {},
+      "id": "shell-script",
+      "negative_triggers": [
+        "implement application logic in a shell script",
+        "run an unspecified destructive command",
+        "write a PowerShell script"
+      ],
+      "path": ".agent/skills/shell-script/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "debug a POSIX shell command",
+        "harden a shell script",
+        "review shell quoting",
+        "write a Bash script"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "progressive disclosure",
+        "skill package design",
+        "skill validation planning",
+        "trigger definition"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to generate a reusable skill, convert validated patterns into a skill, scaffold skill resources, or review a generated skill package.",
+      "entrypoints": {},
+      "id": "skill-generator",
+      "negative_triggers": [
+        "install an existing skill",
+        "record a single lesson",
+        "write ordinary project documentation"
+      ],
+      "path": ".agent/skills/skill-generator/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "convert validated patterns into a skill",
+        "generate a reusable skill",
+        "review a generated skill package",
+        "scaffold skill resources"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "intent classification",
+        "overlap resolution",
+        "routing explanation",
+        "skill selection"
+      ],
+      "category": "meta",
+      "description": "This skill should be used when the user asks to classify a request, choose a specialist skill, resolve overlapping skill triggers, or design multi-domain routing.",
+      "entrypoints": {},
+      "id": "smart-router",
+      "negative_triggers": [
+        "author a new specialist skill",
+        "execute the selected task",
+        "report task progress"
+      ],
+      "path": ".agent/skills/smart-router/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "choose a specialist skill",
+        "classify a request",
+        "design multi-domain routing",
+        "resolve overlapping skill triggers"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "BM25 search",
+        "data validation",
+        "design recommendation",
+        "stack guidance"
+      ],
+      "category": "design",
+      "description": "Search validated design datasets for palette, typography, chart, and stack recommendations. Not for UI code or theory.",
+      "entrypoints": {
+        "search": {
+          "args_template": [
+            "<query>",
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/studio/scripts/search.ts"
+        },
+        "validate-data": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/studio/scripts/validate_data.ts"
+        }
+      },
+      "id": "studio",
+      "negative_triggers": [
+        "critique design theory",
+        "implement UI components"
+      ],
+      "path": ".agent/skills/studio/SKILL.md",
+      "platforms": [
+        "linux",
+        "macos",
+        "node",
+        "windows"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "design dataset query",
+        "studio design search",
+        "studio palette recommendation"
+      ],
+      "type": "executable"
+    },
+    {
+      "capabilities": [
+        "architecture decision records",
+        "evolution planning",
+        "requirements discovery",
+        "trade-off analysis"
+      ],
+      "category": "architecture",
+      "description": "This skill should be used when the user asks to design a system, compare architecture options, document an ADR, or plan architectural evolution.",
+      "entrypoints": {},
+      "id": "system-design",
+      "negative_triggers": [
+        "choose an API endpoint shape",
+        "debug a single production incident",
+        "implement a local code change"
+      ],
+      "path": ".agent/skills/system-design/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "compare architecture options",
+        "design a software system",
+        "plan system evolution",
+        "write an architecture decision record"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "compose maintainable utilities",
+        "configure Tailwind v4",
+        "review responsive styling"
+      ],
+      "category": "frontend",
+      "description": "Tailwind CSS implementation guidance for responsive layouts, tokens, variants, and version 4 configuration. Use for Tailwind utility code. Do not use for framework architecture or product design decisions.",
+      "entrypoints": {},
+      "id": "tailwind-kit",
+      "negative_triggers": [
+        "React state architecture",
+        "native mobile styles",
+        "product design research"
+      ],
+      "path": ".agent/skills/tailwind-kit/SKILL.md",
+      "platforms": [
+        "web"
+      ],
+      "risk_tier": "standard",
+      "triggers": [
+        "Tailwind CSS",
+        "Tailwind v4",
+        "responsive Tailwind",
+        "utility classes"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "define deterministic fixtures",
+        "map risks to test layers",
+        "set test exit gates"
+      ],
+      "category": "quality",
+      "description": "Risk-based test architecture across unit, integration, contract, system, and end-to-end layers. Use to design test strategy or close coverage gaps. Do not use for debugging a single failure without broader test-design work.",
+      "entrypoints": {},
+      "id": "test-architect",
+      "negative_triggers": [
+        "implementation without test scope",
+        "manual visual review",
+        "single bug diagnosis"
+      ],
+      "path": ".agent/skills/test-architect/SKILL.md",
+      "platforms": [
+        "cross-platform"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "contract test",
+        "coverage gap",
+        "integration test",
+        "test architecture",
+        "test strategy"
+      ],
+      "type": "knowledge"
+    },
+    {
+      "capabilities": [
+        "configure strict compilation",
+        "design sound public types",
+        "diagnose type-system failures"
+      ],
+      "category": "quality",
+      "description": "Strict TypeScript type-system, API, configuration, and migration guidance for type errors, generics, narrowing, or tsconfig. Not for JavaScript-only runtime diagnosis.",
+      "entrypoints": {
+        "ts-hygiene": {
+          "args_template": [
+            "--root",
+            "{project}",
+            "--format",
+            "json"
+          ],
+          "network": false,
+          "read_only": true,
+          "script": ".agent/skills/typescript-expert/scripts/ts_hygiene_audit.ts"
+        }
+      },
+      "id": "typescript-expert",
+      "negative_triggers": [
+        "CSS styling",
+        "JavaScript runtime only",
+        "database schema only"
+      ],
+      "path": ".agent/skills/typescript-expert/SKILL.md",
+      "platforms": [
+        "node",
+        "web"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "TypeScript",
+        "generic type",
+        "tsconfig",
+        "type error",
+        "type narrowing"
+      ],
+      "type": "hybrid"
+    },
+    {
+      "capabilities": [
+        "preview-workflow",
+        "production-promotion",
+        "rollback-planning",
+        "vercel-readiness"
+      ],
+      "category": "delivery",
+      "description": "This skill should be used when the user asks to \"deploy to Vercel\", \"create a Vercel preview\", \"promote a Vercel deployment\", or \"debug a Vercel build\". Do not use it for other platforms or general CI/CD architecture.",
+      "entrypoints": {},
+      "id": "vercel-deploy",
+      "negative_triggers": [
+        "configure GitOps",
+        "deploy to Cloudflare Workers or Pages",
+        "design a general CI pipeline"
+      ],
+      "path": ".agent/skills/vercel-deploy/SKILL.md",
+      "platforms": [
+        "vercel"
+      ],
+      "risk_tier": "high",
+      "triggers": [
+        "create a Vercel preview",
+        "debug a Vercel build",
+        "deploy to Vercel",
+        "promote a Vercel deployment"
+      ],
+      "type": "knowledge"
+    }
+  ],
+  "workflows": [
+    {
+      "approval_gates": [
+        {
+          "before_phase": "implement",
+          "requires": "Explicit user confirmation before destructive DDL migrations (DROP/ALTER), non-local DB writes, or breaking public contract changes."
+        }
+      ],
+      "conditional_skills": [
+        "ai-engineering",
+        "auth-patterns",
+        "cloudflare-workers",
+        "google-adk-python",
+        "mcp-builder",
+        "nodejs-pro",
+        "problem-checker",
+        "python-pro",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "auth",
+        "framework",
+        "has_ai",
+        "has_mcp",
+        "language",
+        "provider",
+        "runtime"
+      ],
+      "description": "Design, implement, secure, and verify HTTP REST, GraphQL, tRPC, or MCP backend APIs with explicit schema, authorization, and contract gates.",
+      "effort_profiles": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "api",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker"
+      ],
+      "negative_triggers": [
+        "build a frontend UI component only",
+        "deploy an existing release to production",
+        "review an existing codebase without edits",
+        "upgrade a framework major version or run expand-contract cutover"
+      ],
+      "path": ".agent/workflows/api.md",
+      "required_skills": [
+        "api-architect",
+        "data-modeler",
+        "security-scanner",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "build an API",
+        "create backend endpoints with schema validation",
+        "design a REST service",
+        "expose an HTTP or tRPC contract",
+        "implement a GraphQL backend"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "execute",
+          "requires": "Explicit user approval of the decomposed plan, disjoint `owned_paths`/worktrees, shared-manifest serialization, and blast-radius boundaries."
+        }
+      ],
+      "conditional_skills": [
+        "agent-browser",
+        "ai-engineering",
+        "api-architect",
+        "cloudflare-workers",
+        "data-modeler",
+        "design-system",
+        "mcp-management",
+        "nextjs-pro",
+        "nodejs-pro",
+        "problem-checker",
+        "python-pro",
+        "react-pro",
+        "smart-router",
+        "studio",
+        "tailwind-kit",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "ambiguous",
+        "design_tokens_missing",
+        "framework",
+        "has_ai",
+        "has_api",
+        "has_database",
+        "has_mcp",
+        "has_schema",
+        "has_ui",
+        "language",
+        "new_design",
+        "provider",
+        "resolver_mode",
+        "runtime",
+        "styling"
+      ],
+      "description": "Orchestrate approved multi-workstream implementations across frontend, backend, data, and verification with disjoint ownership, worktree merge-trains, and independent verification.",
+      "effort_profiles": [
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "design-system:ux-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "studio:search",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "autopilot",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "deploy an already verified build to production",
+        "make one small isolated edit",
+        "provide analysis without code changes"
+      ],
+      "path": ".agent/workflows/autopilot.md",
+      "required_skills": [
+        "code-constitution",
+        "code-craft",
+        "context-engineering",
+        "execution-reporter",
+        "lifecycle-orchestrator",
+        "project-planner",
+        "security-scanner",
+        "test-architect"
+      ],
+      "risk_tier": "critical",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "core",
+      "timeout_minutes": 120,
+      "triggers": [
+        "coordinate several workstreams",
+        "execute a complex plan autonomously",
+        "orchestrate end-to-end feature waves",
+        "parallelize a multi-module refactor across agents",
+        "run a multi-agent implementation"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "implement",
+          "requires": "Explicit user confirmation before destructive schema migrations, auth/security architecture changes, or adding paid external services."
+        }
+      ],
+      "conditional_skills": [
+        "agent-browser",
+        "ai-engineering",
+        "api-architect",
+        "auth-patterns",
+        "cloudflare-workers",
+        "context-engineering",
+        "data-modeler",
+        "design-system",
+        "google-adk-python",
+        "mcp-builder",
+        "mobile-design",
+        "nextjs-pro",
+        "nodejs-pro",
+        "problem-checker",
+        "python-pro",
+        "react-pro",
+        "security-scanner",
+        "seo-optimizer",
+        "smart-router",
+        "studio",
+        "tailwind-kit",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "ambiguous",
+        "auth",
+        "design_tokens_missing",
+        "framework",
+        "has_ai",
+        "has_api",
+        "has_database",
+        "has_mcp",
+        "has_mobile",
+        "has_schema",
+        "has_seo",
+        "has_ui",
+        "is_monorepo",
+        "language",
+        "new_design",
+        "provider",
+        "resolver_mode",
+        "runtime",
+        "styling"
+      ],
+      "description": "Plan, design, implement, secure, and verify a full-stack web application or feature by routing only the frontend, backend, data, SEO, and browser skills that match the repository.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "design-system:ux-audit",
+        "mobile-design:mobile-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "seo-optimizer:seo-check",
+        "studio:search",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "build",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "mobile-design",
+        "problem-checker",
+        "security-scanner",
+        "seo-optimizer"
+      ],
+      "negative_triggers": [
+        "deploy an existing build to production",
+        "make a tiny single-file tweak only",
+        "review code without changing files"
+      ],
+      "path": ".agent/workflows/build.md",
+      "required_skills": [
+        "code-craft",
+        "lifecycle-orchestrator",
+        "project-planner",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "core",
+      "timeout_minutes": 90,
+      "triggers": [
+        "build an application",
+        "build frontend and backend together",
+        "create a full-stack feature",
+        "implement this product plan",
+        "scaffold a new SaaS dashboard or web app"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "api-architect",
+        "copywriting",
+        "knowledge-linter",
+        "problem-checker",
+        "system-design"
+      ],
+      "declared_context_keys": [
+        "artifact",
+        "audience",
+        "document",
+        "language"
+      ],
+      "description": "Author or update README files, API docs, changelogs, and ADRs grounded in repository source code with validated links and examples.",
+      "effort_profiles": [
+        "quick",
+        "standard"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "knowledge-linter:lint",
+        "problem-checker:check"
+      ],
+      "execution_mode": "mutation",
+      "id": "chronicle",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "api-architect",
+        "knowledge-linter",
+        "problem-checker"
+      ],
+      "negative_triggers": [
+        "capture or lint internal .agent/knowledge signals",
+        "change product application logic",
+        "write persuasive marketing landing copy only"
+      ],
+      "path": ".agent/workflows/chronicle.md",
+      "required_skills": [
+        "doc-templates"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "document how this module works",
+        "generate a README",
+        "record an architecture decision",
+        "update API reference or changelog docs",
+        "write project documentation"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-engineering",
+        "api-architect",
+        "cloudflare-workers",
+        "data-modeler",
+        "google-adk-python",
+        "nextjs-pro",
+        "nodejs-pro",
+        "problem-checker",
+        "python-pro",
+        "react-pro",
+        "security-scanner",
+        "smart-router",
+        "tailwind-kit",
+        "test-architect",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "ambiguous",
+        "auth",
+        "framework",
+        "has_ai",
+        "has_api",
+        "has_database",
+        "has_schema",
+        "language",
+        "provider",
+        "resolver_mode",
+        "risk",
+        "runtime",
+        "styling",
+        "test",
+        "tests"
+      ],
+      "description": "Implement a small, well-scoped coding change (component toggle, endpoint tweak, helper refactor, or single plan step) using minimal ceremony and targeted verification.",
+      "effort_profiles": [
+        "quick",
+        "standard"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "cook",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner",
+        "typescript-expert"
+      ],
+      "negative_triggers": [
+        "architect an entire multi-service system",
+        "debug an unknown production crash",
+        "perform read-only code review without edits"
+      ],
+      "path": ".agent/workflows/cook.md",
+      "required_skills": [
+        "code-craft"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "add a small UI toggle or helper function",
+        "apply this approved plan step",
+        "implement this small task",
+        "make this targeted code change",
+        "refactor one module cleanly"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-engineering",
+        "chrome-devtools",
+        "cloudflare-workers",
+        "code-review",
+        "debug-pro/root-cause-tracing",
+        "mcp-management",
+        "nextjs-pro",
+        "observability",
+        "problem-checker",
+        "test-architect"
+      ],
+      "declared_context_keys": [
+        "framework",
+        "has_ai",
+        "has_mcp",
+        "language",
+        "provider",
+        "scope",
+        "test",
+        "tests"
+      ],
+      "description": "Investigate an unexplained failure, 500 error, crash, or flaky test with ranked falsifiable hypotheses and backward root-cause tracing without mutating product code.",
+      "effort_profiles": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "cloudflare-workers:wrangler-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check"
+      ],
+      "execution_mode": "advisory",
+      "id": "diagnose",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "cloudflare-workers",
+        "nextjs-pro",
+        "problem-checker"
+      ],
+      "negative_triggers": [
+        "apply a patch directly right now",
+        "deploy a release to production",
+        "review pull request style without a failure"
+      ],
+      "path": ".agent/workflows/diagnose.md",
+      "required_skills": [
+        "debug-pro"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "diagnose this failure",
+        "explain why this bug occurs",
+        "find the root cause",
+        "investigate why a page throws 500 or crashes",
+        "trace why a flaky test fails randomly before changing code"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-engineering",
+        "api-architect",
+        "cloudflare-workers",
+        "debug-pro/defense-in-depth",
+        "debug-pro/root-cause-tracing",
+        "nextjs-pro",
+        "problem-checker",
+        "security-scanner",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "auth",
+        "defense_in_depth",
+        "framework",
+        "has_ai",
+        "has_api",
+        "language",
+        "provider",
+        "risk",
+        "scope"
+      ],
+      "description": "Reproduce, trace, patch, and verify a bug, failing test, compiler error, or crash with a minimal diff and Red→Green regression proof.",
+      "effort_profiles": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "fix",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "api-architect",
+        "cloudflare-workers",
+        "nextjs-pro",
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "deploy an already verified build",
+        "diagnose read-only without changing code",
+        "redesign an entire system architecture",
+        "trace why failure happens before changing anything"
+      ],
+      "path": ".agent/workflows/fix.md",
+      "required_skills": [
+        "code-craft",
+        "debug-pro",
+        "debug-pro/verification-before-completion",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "core",
+      "timeout_minutes": 30,
+      "triggers": [
+        "debug and fix this regression",
+        "fix this reproduced bug",
+        "patch this crash or broken login",
+        "repair this failing test",
+        "resolve this compiler or TypeScript error"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-artist",
+        "media-processing",
+        "perf-optimizer",
+        "problem-checker",
+        "security-scanner",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "assets",
+        "language",
+        "multiplayer",
+        "performance"
+      ],
+      "description": "Design and implement 2D, 3D, WebGL, mobile, PC, VR, or multiplayer games with deterministic core loops, explicit asset pipelines, and measured frame budgets.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "game",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "build a standard SaaS web application",
+        "deploy a backend microservice only",
+        "generate a standalone marketing image only"
+      ],
+      "path": ".agent/workflows/game.md",
+      "required_skills": [
+        "game-development",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 90,
+      "triggers": [
+        "build a 2D or 3D browser or mobile game",
+        "build a game",
+        "create a multiplayer game prototype",
+        "design physics, shaders, or game audio",
+        "implement a game mechanic or game loop"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-engineering",
+        "api-architect",
+        "cloudflare-workers",
+        "code-constitution",
+        "data-modeler",
+        "design-system",
+        "knowledge-graph",
+        "mobile-design",
+        "nextjs-pro",
+        "problem-checker",
+        "seo-optimizer",
+        "test-architect",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "breaking_change",
+        "framework",
+        "has_ai",
+        "has_api",
+        "has_database",
+        "has_mobile",
+        "has_schema",
+        "has_seo",
+        "has_ui",
+        "language",
+        "provider",
+        "risk",
+        "scope",
+        "test",
+        "tests"
+      ],
+      "description": "Audit a pull request, diff, or codebase for correctness, security vulnerabilities, architecture drift, and test gaps without mutating workspace files.",
+      "effort_profiles": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "design-system:ux-audit",
+        "mobile-design:mobile-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "seo-optimizer:seo-check",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "advisory",
+      "id": "inspect",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "api-architect",
+        "cloudflare-workers",
+        "data-modeler",
+        "design-system",
+        "mobile-design",
+        "nextjs-pro",
+        "problem-checker",
+        "security-scanner",
+        "seo-optimizer",
+        "typescript-expert"
+      ],
+      "negative_triggers": [
+        "apply code fixes automatically",
+        "deploy the reviewed code to production",
+        "run only the automated test suite without review"
+      ],
+      "path": ".agent/workflows/inspect.md",
+      "required_skills": [
+        "code-review",
+        "security-scanner"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read"
+      ],
+      "tier": "core",
+      "timeout_minutes": 30,
+      "triggers": [
+        "audit this implementation for bugs and security issues",
+        "check my PR for code smells without editing files",
+        "inspect this pull request or git diff",
+        "perform a read-only security and architecture review",
+        "review this code"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "promote",
+          "requires": "Explicit user confirmation before promoting signals into authoritative `decision` or `invariant` artifacts."
+        },
+        {
+          "before_phase": "generate",
+          "requires": "Explicit user approval before generating a new skill package under `.agent/skills/`."
+        }
+      ],
+      "conditional_skills": [
+        "skill-generator"
+      ],
+      "declared_context_keys": [
+        "operation"
+      ],
+      "description": "Capture, promote, verify, supersede, compile, inspect status, query, lint, or graduate project knowledge under .agent/knowledge/ with schema validation, secret scanning, and atomic rollback.",
+      "effort_profiles": [
+        "quick",
+        "standard"
+      ],
+      "entrypoints": [
+        "knowledge-compiler:knowledge",
+        "knowledge-compiler:secret-scan",
+        "knowledge-linter:lint"
+      ],
+      "execution_mode": "mutation",
+      "id": "knowledge",
+      "kind": "modes",
+      "lazy_skills": [],
+      "negative_triggers": [
+        "implement product application features",
+        "record an unverified guess or hypothesis",
+        "write public README or user documentation only"
+      ],
+      "path": ".agent/workflows/knowledge.md",
+      "required_skills": [
+        "knowledge-compiler",
+        "knowledge-linter"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "meta",
+      "timeout_minutes": 30,
+      "triggers": [
+        "capture a verified lesson into project knowledge",
+        "check knowledge base health and staleness",
+        "compile or reindex the knowledge wiki",
+        "generate a new skill package from mature knowledge patterns",
+        "promote a verified signal into an ADR or gotcha",
+        "query project knowledge or build an IDE context pack"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "deploy",
+          "requires": "Explicit final user sign-off after showing preflight results, target environment, immutable artifact ID, DB/secret migration impact, and rollback deployment ID."
+        }
+      ],
+      "conditional_skills": [
+        "cloudflare-deploy",
+        "gitops",
+        "problem-checker",
+        "vercel-deploy"
+      ],
+      "declared_context_keys": [
+        "language",
+        "provider"
+      ],
+      "description": "Release a verified immutable build artifact to staging or production on Vercel, Cloudflare, GitOps, or PaaS (Fly.io, Railway, Netlify, SST) with preflight, secret scan, health probes, and rollback ID.",
+      "effort_profiles": [
+        "deep"
+      ],
+      "entrypoints": [
+        "cloudflare-deploy:wrangler-audit",
+        "knowledge-compiler:secret-scan",
+        "problem-checker:check",
+        "security-scanner:security-audit"
+      ],
+      "execution_mode": "deployment",
+      "id": "launch",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "knowledge-compiler",
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "design a CI/CD pipeline YAML only without deploying",
+        "review pull request diff without deploying",
+        "run local unit tests without releasing",
+        "start a local development preview server"
+      ],
+      "path": ".agent/workflows/launch.md",
+      "required_skills": [
+        "cicd-pipeline",
+        "git-workflow",
+        "knowledge-compiler",
+        "security-scanner",
+        "server-ops"
+      ],
+      "risk_tier": "critical",
+      "side_effects": [
+        "deploy",
+        "network",
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "core",
+      "timeout_minutes": 60,
+      "triggers": [
+        "deploy this release to production",
+        "execute a production deployment with rollback readiness",
+        "promote this build live",
+        "run the production release workflow",
+        "ship verified artifacts to Vercel, Cloudflare, GitOps, or PaaS"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "expand",
+          "requires": "Explicit user approval of the migration inventory, expand-contract plan, dependency major-version bumps, and pre-migration snapshot/rollback path."
+        },
+        {
+          "before_phase": "cutover",
+          "requires": "Explicit user confirmation after parity verification passes and before destructive cutover, old-column/endpoint drops, or contract cleanup."
+        }
+      ],
+      "conditional_skills": [
+        "api-architect",
+        "cloudflare-workers",
+        "context-engineering",
+        "data-modeler",
+        "knowledge-graph",
+        "nextjs-pro",
+        "nodejs-pro",
+        "problem-checker",
+        "python-pro",
+        "react-pro",
+        "security-scanner",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "auth",
+        "framework",
+        "has_api",
+        "has_database",
+        "has_schema",
+        "is_monorepo",
+        "language",
+        "provider",
+        "runtime",
+        "scope"
+      ],
+      "description": "Plan and execute breaking framework upgrades, database expand-contract transitions, ORM swaps, or repository-wide codemods with dual approval gates and cutover parity.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "migrate",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner",
+        "typescript-expert"
+      ],
+      "negative_triggers": [
+        "build a brand new greenfield feature from scratch",
+        "create new REST, GraphQL, or tRPC backend endpoints",
+        "deploy an already migrated build to production",
+        "fix an isolated single-file runtime bug"
+      ],
+      "path": ".agent/workflows/migrate.md",
+      "required_skills": [
+        "code-constitution",
+        "code-craft",
+        "project-planner",
+        "test-architect"
+      ],
+      "risk_tier": "critical",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 90,
+      "triggers": [
+        "execute zero-downtime breaking schema cutover",
+        "migrate database schema with expand-contract",
+        "run repository codemod with parity cutover",
+        "transition legacy data model or ORM safely",
+        "upgrade framework or runtime major version"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "release",
+          "requires": "Explicit user confirmation before modifying signing keystores, provisioning profiles, bundle IDs, or submitting store metadata (and verify macOS host for iOS signing)."
+        }
+      ],
+      "conditional_skills": [
+        "cicd-pipeline",
+        "perf-optimizer",
+        "problem-checker",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "language",
+        "performance",
+        "release"
+      ],
+      "description": "Design, architect, implement, audit, and prepare iOS, Android, React Native, or Flutter mobile apps with touch-ergonomic, offline, and security gates.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "mobile-design:mobile-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "mutation",
+      "id": "mobile",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "build a desktop-only web dashboard",
+        "create a static visual palette without mobile code",
+        "deploy a backend API only"
+      ],
+      "path": ".agent/workflows/mobile.md",
+      "required_skills": [
+        "mobile-design",
+        "mobile-developer",
+        "security-scanner",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 90,
+      "triggers": [
+        "audit mobile touch targets, safe areas, or PWA manifest",
+        "build a React Native or Flutter screen",
+        "build a mobile app",
+        "implement an Android or Kotlin feature",
+        "implement an iOS or SwiftUI feature"
+      ]
+    },
+    {
+      "approval_gates": [
+        {
+          "before_phase": "operate",
+          "requires": "Explicit user confirmation before creating/modifying live production dashboards, alert rules, paging routes, or sampling/cost budgets."
+        }
+      ],
+      "conditional_skills": [
+        "cicd-pipeline",
+        "problem-checker"
+      ],
+      "declared_context_keys": [
+        "language",
+        "rollout"
+      ],
+      "description": "Instrument services with bounded OpenTelemetry traces, structured logs, metrics, PII redaction, and SLO-grounded alerting without runaway telemetry cardinality.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "problem-checker:check",
+        "security-scanner:security-audit"
+      ],
+      "execution_mode": "mutation",
+      "id": "monitor",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "problem-checker",
+        "security-scanner"
+      ],
+      "negative_triggers": [
+        "deploy an unrelated application release",
+        "profile a local CPU or bundle bottleneck only",
+        "write static documentation only"
+      ],
+      "path": ".agent/workflows/monitor.md",
+      "required_skills": [
+        "observability",
+        "security-scanner",
+        "server-ops"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "network",
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "add observability and OpenTelemetry tracing",
+        "build health dashboards and telemetry pipelines",
+        "configure production monitoring and SLO alerts",
+        "debug missing traces or alert noise",
+        "instrument this service with logs and metrics"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-engineering",
+        "chrome-devtools",
+        "cloudflare-workers",
+        "data-modeler",
+        "nextjs-pro",
+        "observability",
+        "problem-checker",
+        "seo-optimizer",
+        "server-ops"
+      ],
+      "declared_context_keys": [
+        "framework",
+        "has_ai",
+        "has_database",
+        "has_schema",
+        "has_seo",
+        "has_ui",
+        "language",
+        "provider",
+        "surface"
+      ],
+      "description": "Measure, profile, optimize, and remeasure latency, Core Web Vitals, bundle size, SQL queries, or server throughput using strict baseline keep/revert discipline.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "cloudflare-workers:wrangler-audit",
+        "data-modeler:schema-validate",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "seo-optimizer:seo-check"
+      ],
+      "execution_mode": "mutation",
+      "id": "optimize",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "cloudflare-workers",
+        "nextjs-pro",
+        "problem-checker",
+        "seo-optimizer"
+      ],
+      "negative_triggers": [
+        "build a brand new feature from scratch",
+        "configure production alerting dashboards only",
+        "guess micro-optimizations without baseline measurements"
+      ],
+      "path": ".agent/workflows/optimize.md",
+      "required_skills": [
+        "perf-optimizer",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "investigate slow page load or high latency",
+        "optimize this application performance",
+        "profile CPU, memory, or render bottlenecks",
+        "reduce bundle size or improve Core Web Vitals",
+        "speed up a slow SQL query or API endpoint"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "code-constitution",
+        "idea-storm",
+        "smart-router"
+      ],
+      "declared_context_keys": [
+        "ambiguous",
+        "breaking_change",
+        "multi_domain",
+        "risk"
+      ],
+      "description": "Convert requirements into a repository-grounded architecture blueprint, ordered task breakdown, ownership map, risks, and executable acceptance gates without changing product code.",
+      "effort_profiles": [
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [],
+      "execution_mode": "advisory",
+      "id": "plan",
+      "kind": "pipeline",
+      "lazy_skills": [],
+      "negative_triggers": [
+        "fix a single obvious typo or syntax error",
+        "review an existing pull request diff",
+        "start writing production code immediately"
+      ],
+      "path": ".agent/workflows/plan.md",
+      "required_skills": [
+        "project-planner",
+        "system-design"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read"
+      ],
+      "tier": "core",
+      "timeout_minutes": 30,
+      "triggers": [
+        "break this feature into ordered tasks and milestones",
+        "create an implementation plan",
+        "design a technical blueprint before coding",
+        "plan this project or refactor",
+        "sequence dependent engineering workstreams"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "agent-browser",
+        "cicd-pipeline",
+        "problem-checker",
+        "shell-script"
+      ],
+      "declared_context_keys": [
+        "docker",
+        "has_ui",
+        "host_platform",
+        "language"
+      ],
+      "description": "Start, verify readiness, inspect status, or cleanly stop project-owned local preview servers across Windows, Linux, and macOS with persisted PID/port identity.",
+      "effort_profiles": [
+        "quick"
+      ],
+      "entrypoints": [
+        "problem-checker:check",
+        "server-ops:auto-preview"
+      ],
+      "execution_mode": "service",
+      "id": "stage",
+      "kind": "modes",
+      "lazy_skills": [
+        "problem-checker"
+      ],
+      "negative_triggers": [
+        "deploy to production or public cloud",
+        "kill unrelated system processes",
+        "promote live to production",
+        "run static unit tests only"
+      ],
+      "path": ".agent/workflows/stage.md",
+      "required_skills": [
+        "server-ops"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "check local preview status or logs",
+        "run the development server on localhost",
+        "stage the app locally to inspect in browser",
+        "start the local preview server",
+        "stop the owned dev server cleanly"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "ai-artist",
+        "nextjs-pro",
+        "react-pro",
+        "tailwind-kit"
+      ],
+      "declared_context_keys": [
+        "assets",
+        "framework",
+        "styling"
+      ],
+      "description": "Search validated Studio design datasets to specify color palettes, typography pairings, accessible design tokens, and UI direction without faking visual verification.",
+      "effort_profiles": [
+        "quick",
+        "standard"
+      ],
+      "entrypoints": [
+        "design-system:ux-audit",
+        "studio:search",
+        "studio:validate-data"
+      ],
+      "execution_mode": "mutation",
+      "id": "studio",
+      "kind": "pipeline",
+      "lazy_skills": [],
+      "negative_triggers": [
+        "debug a runtime exception",
+        "deploy an existing build to production",
+        "implement backend API routes or database schemas"
+      ],
+      "path": ".agent/workflows/studio.md",
+      "required_skills": [
+        "design-system",
+        "studio"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read",
+        "write"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "create UI art direction before coding",
+        "define design tokens and component governance",
+        "generate a design system palette and font pairing",
+        "recommend colors, typography, and visual style",
+        "search the Studio design dataset"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [],
+      "declared_context_keys": [],
+      "description": "Frame a high-stakes technical decision, compare at least three genuinely distinct alternatives (e.g., SQLite vs Postgres, monolith vs microservices), and recommend a reversible path.",
+      "effort_profiles": [
+        "quick",
+        "standard"
+      ],
+      "entrypoints": [],
+      "execution_mode": "advisory",
+      "id": "think",
+      "kind": "pipeline",
+      "lazy_skills": [],
+      "negative_triggers": [
+        "fix a reproduced bug or failing test",
+        "implement the chosen option in code right now",
+        "run automated test suites"
+      ],
+      "path": ".agent/workflows/think.md",
+      "required_skills": [
+        "idea-storm",
+        "system-design"
+      ],
+      "risk_tier": "standard",
+      "side_effects": [
+        "process",
+        "read"
+      ],
+      "tier": "domain",
+      "timeout_minutes": 30,
+      "triggers": [
+        "analyze pros and cons of this technology choice",
+        "brainstorm architectural approaches before planning",
+        "compare architecture options and trade-offs",
+        "evaluate database, framework, or hosting alternatives",
+        "help decide between technical approaches"
+      ]
+    },
+    {
+      "approval_gates": [],
+      "conditional_skills": [
+        "agent-browser",
+        "ai-engineering",
+        "api-architect",
+        "chrome-devtools",
+        "cloudflare-deploy",
+        "data-modeler",
+        "design-system",
+        "e2e-automation",
+        "knowledge-linter",
+        "mobile-design",
+        "nextjs-pro",
+        "offensive-sec",
+        "problem-checker",
+        "seo-optimizer",
+        "typescript-expert"
+      ],
+      "declared_context_keys": [
+        "framework",
+        "has_ai",
+        "has_api",
+        "has_database",
+        "has_knowledge",
+        "has_mobile",
+        "has_pwa",
+        "has_schema",
+        "has_seo",
+        "has_ui",
+        "language",
+        "provider",
+        "test"
+      ],
+      "description": "Execute project-configured tests, typechecks, security/secret scans, TS hygiene, Wrangler, Next.js, API contract, schema, UX, SEO, mobile, knowledge, and E2E audits with fail-closed verdicts.",
+      "effort_profiles": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "entrypoints": [
+        "api-architect:api-audit",
+        "cloudflare-deploy:wrangler-audit",
+        "data-modeler:schema-validate",
+        "design-system:ux-audit",
+        "knowledge-compiler:secret-scan",
+        "knowledge-linter:lint",
+        "mobile-design:mobile-audit",
+        "nextjs-pro:nextjs-audit",
+        "problem-checker:check",
+        "security-scanner:security-audit",
+        "seo-optimizer:seo-check",
+        "typescript-expert:ts-hygiene"
+      ],
+      "execution_mode": "verification",
+      "id": "validate",
+      "kind": "pipeline",
+      "lazy_skills": [
+        "api-architect",
+        "cloudflare-deploy",
+        "data-modeler",
+        "design-system",
+        "knowledge-compiler",
+        "knowledge-linter",
+        "mobile-design",
+        "nextjs-pro",
+        "problem-checker",
+        "security-scanner",
+        "seo-optimizer",
+        "typescript-expert"
+      ],
+      "negative_triggers": [
+        "deploy to production immediately",
+        "review pull request prose without executing checks",
+        "write new product features"
+      ],
+      "path": ".agent/workflows/validate.md",
+      "required_skills": [
+        "knowledge-compiler",
+        "security-scanner",
+        "test-architect"
+      ],
+      "risk_tier": "high",
+      "side_effects": [
+        "process",
+        "read"
+      ],
+      "tier": "core",
+      "timeout_minutes": 60,
+      "triggers": [
+        "check whether all quality gates pass",
+        "execute unit, integration, and E2E tests",
+        "run typecheck, lint, security, and domain checks",
+        "run validation and full test suite",
+        "verify this implementation before release or merge"
+      ]
+    }
+  ]
+}

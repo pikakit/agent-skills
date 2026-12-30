@@ -1,129 +1,101 @@
 ---
-"title": "Model-Specific Syntax"
-"kind": "reference"
-"impact": "standard"
-"tags":
-  - "model"
-  - "syntax"
-"applies_to":
-  - "cross-platform"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://platform.openai.com/docs/guides/image-generation"
-    "title": "Official documentation"
+title: Model-Specific Image Generation Syntax
+kind: reference
+impact: standard
+tags: [image-generation, gpt-image, midjourney-v7, flux, imagen-4, gemini, stable-diffusion]
+applies_to: [cross-platform]
+last_reviewed: "2026-12-30"
+sources:
+  - title: OpenAI Image Generation Guide
+    url: https://platform.openai.com/docs/guides/image-generation
+  - title: Google Gemini API Imagen Guide
+    url: https://ai.google.dev/gemini-api/docs/imagen
+  - title: Google Gemini Native Image Generation Guide
+    url: https://ai.google.dev/gemini-api/docs/image-generation
+  - title: Black Forest Labs FLUX API Documentation
+    url: https://docs.bfl.ai/quick_start/introduction
 ---
 
-# Model-Specific Syntax
+# Model-Specific Syntax (2026 Flagships)
 
 ## Scope
 
-This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository.
+Apply to translating a visual brief into engine-native prompts and API parameters for GPT Image 1/1.5, Midjourney v7, Flux 1.1 Pro / Flux.2 / Flux Kontext, Imagen 4, Gemini native image generation, and Stable Diffusion / SDXL.
 
 ## Guidance
 
-# Model-Specific Syntax
+### 1. OpenAI GPT Image 1 / 1.5
 
-> Parameters and syntax for different AI image models.
+- Use structured natural-language prose (replaces deprecated DALL-E 3). Do **not** append CLI flags or `(weight:1.3)` tokens.
+- Pass `size` (`1024x1024`, `1536x1024`, `1024x1536`), `quality`, and `background: "transparent"` via API parameters.
+- Put exact in-image typography in quotation marks and specify font mood and placement.
 
----
+```text
+Studio product photograph of matte-black wireless earbuds resting on honed Carrara marble,
+angled three-quarter macro shot, soft overhead diffused softbox lighting with subtle edge reflection,
+clean off-white seamless backdrop with generous upper-left negative space for headline copy.
+```
 
-## Midjourney
+### 2. Midjourney v7
 
 | Parameter | Purpose | Example |
 |-----------|---------|---------|
+| `--v 7` | Version 7 engine | `--v 7` |
 | `--ar` | Aspect ratio | `--ar 16:9` |
-| `--style` | Style preset | `--style raw` |
-| `--v` | Version | `--v 6.1` |
-| `--chaos` | Variation (0-100) | `--chaos 50` |
-| `--weird` | Unusual outputs (0-3000) | `--weird 250` |
-| `--tile` | Seamless pattern | `--tile` |
-| `--no` | Negative prompt | `--no text, watermark` |
+| `--raw` | Reduced house stylization (replaces `--style raw`) | `--raw` |
+| `--oref` / `--ow` | Omni-reference subject/object consistency + weight | `--oref https://... --ow 100` |
+| `--sref` | Style reference image URL | `--sref https://...` |
+| `--chaos` | Variation (`0–100`) | `--chaos 25` |
+| `--tile` | Seamless repeating pattern | `--tile` |
+| `--no` | Exclude unwanted elements | `--no text, watermark` |
 
-**Example:**
-```
-cyberpunk city at night, neon signs, rain reflections
---ar 16:9 --style raw --v 6.1
-```
-
----
-
-## DALL-E 3
-
-- Natural language prompts (no special parameters)
-- Supports HD quality option
-- Good at photorealism and text rendering
-
-**Example:**
-```
-A professional product photo of wireless earbuds on a marble surface,
-soft studio lighting, high definition, clean white background
+```text
+Rain-slicked Tokyo alley at twilight, glowing amber lantern reflections on wet asphalt,
+35mm editorial street photography, shallow depth of field --ar 16:9 --raw --v 7 --no watermark
 ```
 
----
+### 3. Flux 1.1 Pro / Flux.2 / Flux Kontext (Black Forest Labs)
 
-## Stable Diffusion
+- Write concrete spatial natural-language prose (foreground, midground, background, lighting, camera).
+- **`guidance` is an API/UI parameter** (typical range `2.5–3.5` on Flux Dev / Flux.2) — **never** write a fake `--guidance 7.5` flag inside the prompt text!
+- **No negative prompt block** on Flux Dev/Pro: state desired framing and clean backgrounds positively instead.
+- **Flux Kontext**: pass a reference image plus an explicit edit instruction (`"Replace the ceramic mug with a brushed stainless tumbler while preserving warm window light and shadows"`).
 
-| Syntax | Purpose | Example |
-|--------|---------|---------|
-| `(word:1.3)` | Increase weight | `(neon:1.3)` |
-| `(word:0.7)` | Decrease weight | `(blur:0.5)` |
-| `[word]` | De-prioritize | `[watermark]` |
-| Negative: | What to avoid | `Negative: blurry` |
-
-**CFG Scale:** 7-12 (balance between prompt adherence and creativity)
-**Steps:** 20-50 (quality vs speed tradeoff)
-
-**Example:**
-```
-(cyberpunk:1.3) portrait, neon lights, (detailed face:1.2), 
-cinematic, 8k, professional
-
-Negative: blurry, low quality, bad anatomy, watermark
+```text
+Editorial portrait of a materials scientist inspecting a silicon wafer in a cleanroom,
+medium close-up on an 85mm lens at f/2, directional cool rim light against softly blurred lab glass,
+natural skin texture, documentary color grading.
 ```
 
----
+### 4. Google Imagen 4 & Gemini Native Image Generation
 
-## Flux
+- **Imagen 4**: pure natural language with explicit lighting, camera geometry, and quoted text strings; configure `aspectRatio` (`"16:9"`, `"4:3"`, `"1:1"`, `"9:16"`) in the API request body.
+- **Gemini Native Image Generation**: conversational multimodal creation and multi-turn editing — reference prior turns cleanly (`"Keep the product angle identical, switch the tabletop from oak to slate, and widen the right margin"`).
 
-- Natural language prompts
-- Strong prompt adherence
-- Supports style mixing
+### 5. Stable Diffusion / SDXL (Open-Weights Local Pipelines)
 
-| Parameter | Purpose | Example |
-|-----------|---------|---------|
-| `--guidance` | Prompt strength | `--guidance 7.5` |
+| Syntax | Purpose | Safe Range |
+|--------|---------|------------|
+| `(token:1.2)` | Emphasize concept | `1.0–1.5` (`>1.5` distorts) |
+| `(token:0.7)` | De-emphasize concept | `0.5–0.9` |
+| `Negative:` | Exclusion prompt | Supported in SD/SDXL |
 
-**Example:**
-```
-Photorealistic portrait of a scientist in a lab, 
-dramatic lighting, shallow depth of field --guidance 7.5
-```
+Tune **CFG Scale `7–12`** and **Steps `20–50`** in sampler parameters (avoid buzzwords like `8k` or `masterpiece`; specify lens, lighting, and surface materials instead):
 
----
+```text
+(editorial portrait:1.2) of an architect in a sunlit concrete studio, 50mm lens,
+soft directional window light, crisp fabric and paper textures, balanced natural contrast
 
-## Imagen / Veo
-
-- Pure natural language
-- Describe in detail what you want
-- Aspect ratio specified naturally
-
-**Example:**
-```
-16:9 cinematic shot of a futuristic city at sunset,
-flying cars, holographic advertisements, warm orange and 
-purple sky, volumetric lighting, movie quality
+Negative: blurry, deformed hands, extra fingers, watermark, text overlay, cropped head
 ```
 
----
-
-## 🔗 Related
+### Related
 
 | File | When to Read |
 |------|-------------|
-| [image-prompts.md](image-prompts.md) | Image prompt techniques and recipes |
-| [domain-code.md](domain-code.md) | Code generation prompt patterns |
-| [../SKILL.md](../SKILL.md) | Supported models quick reference |
+| [image-prompts.md](image-prompts.md) | Prompt clause order, lighting/composition recipes, and safe-zone layout |
+| [../SKILL.md](../SKILL.md) | Visual workflow and LLM red flags |
 
 ## Verification
 
-Cross-check version-sensitive details with the cited official source and verify the resulting behavior in the target environment.
+Verify that every parameter matches the selected engine's current API or flag schema, zero cross-engine syntax leaks exist, and no generic hype tokens (`8k`, `masterpiece`, `artstation`) remain in the prompt.

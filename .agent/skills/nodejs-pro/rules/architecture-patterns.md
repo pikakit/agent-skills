@@ -1,242 +1,80 @@
 ---
 title: Node.js Service Boundaries
+summary: Separate HTTP transport controllers, framework-agnostic domain services, and repository adapters with unidirectional dependencies and explicit manual DI scaled to service size.
 kind: reference
 impact: high
-tags: [nodejs, architecture, boundaries]
+tags: [nodejs, architecture, boundaries, di]
 applies_to: [nodejs, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: Node.js Modules Documentation
     url: https://nodejs.org/api/modules.html
 ---
 
-# Architecture Patterns
-
-> Layered separation is not bureaucracy — it's testability, swappability, and clarity.
-
-## Scope
-
-Apply to transport, application, domain, persistence, and integration boundaries in Node.js services.
+# Node.js Service Boundaries
 
 ## Guidance
 
----
+### 1. Layered Request Flow (Unidirectional Dependencies)
 
-## Layered Architecture
-
-```
-Request Flow:
-│
-├── Route / Controller Layer
-│   ├── Handles HTTP specifics (status codes, headers)
-│   ├── Input validation at boundary
-│   ├── Calls service layer
-│   └── NEVER contains business logic
-│
-├── Service Layer
-│   ├── Business logic
-│   ├── Framework-agnostic (no req/res)
-│   ├── Calls repository layer
-│   └── Orchestrates workflows
-│
-└── Repository Layer
-    ├── Data access only
-    ├── Database queries (Drizzle, Prisma)
-    └── Returns domain objects
+```text
+Controller / Route (HTTP status, headers, boundary schema validation)
+  └─▶ Service (framework-agnostic business rules — zero req/res objects)
+        └─▶ Repository / Adapter (Drizzle, Prisma, external HTTP clients)
 ```
 
----
+Dependencies point strictly inward (`Controller → Service → Repository`); circular imports signal misplaced responsibilities.
 
-## Code Example — Layered Pattern
+### 2. Typed Port & Manual Composition Root
 
-### Repository (data access)
-
-```typescript
-// repositories/user.repository.ts
-import { db } from '../db'
-import { users } from '../db/schema'
-import { eq } from 'drizzle-orm'
-
-export class UserRepository {
-  async findById(id: string) {
-    return db.query.users.findFirst({ where: eq(users.id, id) })
-  }
-
-  async findByEmail(email: string) {
-    return db.query.users.findFirst({ where: eq(users.email, email) })
-  }
-
-  async create(data: { email: string; name: string }) {
-    const [user] = await db.insert(users).values(data).returning()
-    return user
-  }
-}
-```
-
-### Service (business logic)
+Keep repositories behind narrow TypeScript interfaces so services test cleanly without booting HTTP or databases:
 
 ```typescript
 // services/user.service.ts
-import { UserRepository } from '../repositories/user.repository'
+export interface UserStore {
+  findById(id: string): Promise<User | null>;
+  findByEmail(email: string): Promise<User | null>;
+  create(data: { email: string; name: string }): Promise<User>;
+}
 
 export class UserService {
-  constructor(private repo: UserRepository) {}
+  private readonly store: UserStore;
 
-  async getUser(id: string) {
-    const user = await this.repo.findById(id)
-    if (!user) throw new NotFoundError('User not found')
-    return user
+  constructor(store: UserStore) {
+    this.store = store;
   }
 
-  async createUser(data: { email: string; name: string }) {
-    const existing = await this.repo.findByEmail(data.email)
-    if (existing) throw new ConflictError('Email already registered')
-    return this.repo.create(data)
+  async getUser(id: string): Promise<User> {
+    const user = await this.store.findById(id);
+    if (!user) throw new NotFoundError('User');
+    return user;
+  }
+
+  async createUser(data: { email: string; name: string }): Promise<User> {
+    if (await this.store.findByEmail(data.email)) {
+      throw new ConflictError('Email already registered');
+    }
+    return this.store.create(data);
   }
 }
 ```
 
-### Controller (HTTP layer)
+Wire concrete implementations once in a composition root (`src/container.ts` or `src/app.ts`) and inject them into route builders (`registerUserRoutes(app, userService)`).
 
-```typescript
-// Fastify example
-// controllers/user.controller.ts
-import { UserService } from '../services/user.service'
+### 3. Right-Sizing Architecture
 
-export function userRoutes(app: FastifyInstance, service: UserService) {
-  app.get('/users/:id', async (request, reply) => {
-    const user = await service.getUser(request.params.id)
-    return user
-  })
+| Service Size | Recommended Layout |
+|---|---|
+| Script / CLI | Single entry module + pure helper modules |
+| Small API (< 5 routes) | Routes + domain service functions (skip empty repo wrappers) |
+| Medium service (5–20 routes) | Feature folders (`users/{routes,service,repository}.ts`) + manual DI |
+| Large multi-team platform | Modular NestJS or workspace packages with strict boundary exports |
 
-  app.post('/users', async (request, reply) => {
-    const user = await service.createUser(request.body)
-    return reply.code(201).send(user)
-  })
-}
-```
+### 4. Anti-Patterns
 
-```typescript
-// Hono example
-import { Hono } from 'hono'
-import { UserService } from '../services/user.service'
-
-export function userRoutes(service: UserService) {
-  const app = new Hono()
-
-  app.get('/:id', async (c) => {
-    const user = await service.getUser(c.req.param('id'))
-    return c.json(user)
-  })
-
-  app.post('/', async (c) => {
-    const body = await c.req.json()
-    const user = await service.createUser(body)
-    return c.json(user, 201)
-  })
-
-  return app
-}
-```
-
----
-
-## Project Structure
-
-```
-src/
-├── controllers/        # Route handlers (HTTP-specific)
-│   ├── user.controller.ts
-│   └── product.controller.ts
-├── services/           # Business logic (framework-agnostic)
-│   ├── user.service.ts
-│   └── product.service.ts
-├── repositories/       # Data access (DB queries)
-│   ├── user.repository.ts
-│   └── product.repository.ts
-├── middleware/          # Auth, validation, logging
-│   ├── auth.ts
-│   └── validate.ts
-├── db/                 # Database config + schema
-│   ├── index.ts        # Connection
-│   ├── schema.ts       # Drizzle/Prisma schema
-│   └── migrations/
-├── errors/             # Custom error classes
-│   └── index.ts
-├── types/              # Shared TypeScript types
-│   └── index.ts
-├── utils/              # Pure utility functions
-│   └── index.ts
-└── app.ts              # App setup + route registration
-```
-
----
-
-## Dependency Injection (Simple)
-
-```typescript
-// di.ts — Manual DI (no framework needed)
-import { UserRepository } from './repositories/user.repository'
-import { UserService } from './services/user.service'
-
-// Create instances once
-const userRepo = new UserRepository()
-const userService = new UserService(userRepo)
-
-export { userService }
-```
-
-```typescript
-// app.ts
-import { userService } from './di'
-import { userRoutes } from './controllers/user.controller'
-
-const app = Fastify()
-userRoutes(app, userService)
-```
-
-**Why manual DI?** Simple, testable, no magic. For NestJS, use built-in DI. For small projects, this is enough.
-
----
-
-## When to Simplify
-
-| Project Size | Architecture |
-|-------------|-------------|
-| Script / CLI | Single file |
-| Small API (< 5 routes) | Routes + services (skip repo layer) |
-| Medium API (5-20 routes) | Full 3-layer + manual DI |
-| Large / Enterprise | NestJS with modules + built-in DI |
-| Microservice | 3-layer per service, shared types package |
-
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Business logic in controllers | Service layer handles all logic |
-| `req`/`res` in service layer | Services are framework-agnostic |
-| Direct DB calls in controllers | Repository pattern |
-| God service (1000+ lines) | Split by domain (UserService, OrderService) |
-| Circular dependencies | Unidirectional: Controller → Service → Repository |
-| Over-engineering small APIs | Match architecture to project size |
-
----
-
-## Verification
-
-Test domain services without HTTP or database objects, integration adapters against their contracts, and request mapping separately. Confirm dependencies flow inward and rollback does not require incompatible interface changes.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [framework-selection.md](framework-selection.md) | Choose framework first |
-| [error-handling.md](error-handling.md) | Error classes for service layer |
-| [testing-strategy.md](testing-strategy.md) | Testing each layer independently |
-| [validation-security.md](validation-security.md) | Middleware validation patterns |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| Pass `FastifyRequest`/`Context` into domain services | Extract validated DTOs in routes before calling services |
+| Embed business rules and SQL inside route handlers | Delegate domain rules to services and SQL to repositories |
+| Create god services (>500 lines spanning domains) | Partition by domain boundary (`users`, `billing`, `orders`) |
+| Over-abstract trivial 2-route utilities | Add layers only when complexity or testability warrants them |

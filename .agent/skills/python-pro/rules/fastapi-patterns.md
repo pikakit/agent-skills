@@ -1,192 +1,122 @@
 ---
-title: FastAPI Service Patterns
+title: FastAPI Service Patterns and SQLAlchemy 2.0 Async
+summary: Use Annotated dependency aliases, clean async-with DB session generators without redundant close(), lifespan context managers, and SQLAlchemy 2.0 Mapped/mapped_column models in FastAPI.
 kind: reference
 impact: high
-tags: [python, fastapi, backend]
+tags: [python, fastapi, sqlalchemy, dependency-injection]
 applies_to: [fastapi, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: FastAPI Documentation
-    url: https://fastapi.tiangolo.com/
+  - title: FastAPI Dependencies Documentation
+    url: https://fastapi.tiangolo.com/tutorial/dependencies/
+  - title: FastAPI Lifespan Events
+    url: https://fastapi.tiangolo.com/advanced/events/
+  - title: SQLAlchemy 2.0 Asyncio Extension
+    url: https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html
 ---
 
-# FastAPI Patterns
-
-> Dependency injection for testability. Pydantic at boundaries. Async by default.
-
-## Scope
-
-Apply to FastAPI request validation, dependencies, lifespan, error mapping, async boundaries, security, and tests.
+# FastAPI Service Patterns and SQLAlchemy 2.0 Async
 
 ## Guidance
 
----
+### 1. Reusable `Annotated` Dependencies and Clean Session Scope
 
-## Dependency Injection
+Import `AsyncGenerator` from `collections.abc`, let `async with` own session closure (never add a redundant `finally: await session.close()`), and define reusable `Annotated[T, Depends(...)]` aliases:
 
 ```python
-from fastapi import Depends, FastAPI, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
+from collections.abc import AsyncGenerator
+from typing import Annotated
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-app = FastAPI()
-
-# Database session dependency
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with async_session_maker() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+        yield session
 
-# Current user dependency (reusable)
+DbSession = Annotated[AsyncSession, Depends(get_db)]
+
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: DbSession,
 ) -> User:
     user = await user_service.get_by_token(db, token)
     if not user:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
     return user
 
-# Use in route — clean, testable
-@app.get("/users/me")
-async def get_me(user: User = Depends(get_current_user)) -> UserResponse:
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+router = APIRouter(prefix="/api/v1/users", tags=["users"])
+
+@router.get("/me")
+async def get_me(user: CurrentUser) -> UserResponse:
+    return UserResponse.model_validate(user)
+
+@router.post("/", status_code=status.HTTP_201_CREATED)
+async def create_user(payload: UserCreate, db: DbSession) -> UserResponse:
+    user = await UserService(db).create(payload)
     return UserResponse.model_validate(user)
 ```
 
----
-
-## Router Organization
+### 2. SQLAlchemy 2.0 Typed ORM Models (`Mapped` / `mapped_column`)
 
 ```python
-# app/routes/users.py
-from fastapi import APIRouter, Depends
-from app.dependencies import get_db, get_current_user
-from app.services.user_service import UserService
-from app.schemas.user import UserCreate, UserResponse
+from datetime import datetime
+from sqlalchemy import DateTime, String, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-router = APIRouter()
+class Base(DeclarativeBase):
+    pass
 
-@router.post("/", status_code=201)
-async def create_user(
-    data: UserCreate,
-    db: AsyncSession = Depends(get_db),
-) -> UserResponse:
-    service = UserService(db)
-    user = await service.create(data)
-    return UserResponse.model_validate(user)
+class UserModel(Base):
+    __tablename__ = "users"
 
-@router.get("/{user_id}")
-async def get_user(
-    user_id: int,
-    db: AsyncSession = Depends(get_db),
-) -> UserResponse:
-    service = UserService(db)
-    user = await service.get_or_404(user_id)
-    return UserResponse.model_validate(user)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 ```
 
----
+Use `expire_on_commit=False` on `async_sessionmaker` so accessing attributes after `await session.commit()` never triggers implicit synchronous lazy-loading (which raises `MissingGreenlet`).
 
-## Error Handling
+### 3. `lifespan` Startup/Shutdown and Domain Error Handlers
 
 ```python
-from fastapi import Request
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-# Custom domain exception
 class AppError(Exception):
-    def __init__(self, message: str, code: str, status_code: int = 400):
+    def __init__(self, message: str, code: str, status_code: int = 400) -> None:
         self.message = message
         self.code = code
         self.status_code = status_code
 
-class NotFoundError(AppError):
-    def __init__(self, resource: str, id: int):
-        super().__init__(f"{resource} {id} not found", "NOT_FOUND", 404)
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    app.state.engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    yield
+    await app.state.engine.dispose()
 
-# Register handler
+app = FastAPI(lifespan=lifespan)
+
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.code, "message": exc.message},
     )
-
-# Usage in service layer
-class UserService:
-    async def get_or_404(self, user_id: int) -> User:
-        user = await self.repo.get(user_id)
-        if not user:
-            raise NotFoundError("User", user_id)
-        return user
 ```
 
----
+### 4. Anti-Patterns
 
-## Middleware
-
-```python
-import time
-from fastapi import Request
-
-@app.middleware("http")
-async def add_timing_header(request: Request, call_next):
-    start = time.perf_counter()
-    response = await call_next(request)
-    elapsed = time.perf_counter() - start
-    response.headers["X-Process-Time"] = f"{elapsed:.3f}s"
-    return response
-```
-
----
-
-## Lifespan (Startup/Shutdown)
-
-```python
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup: initialize resources
-    app.state.db = await create_db_pool()
-    app.state.redis = await create_redis_pool()
-    yield
-    # Shutdown: cleanup
-    await app.state.db.close()
-    await app.state.redis.close()
-
-app = FastAPI(lifespan=lifespan)
-```
-
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Business logic in routes | Delegate to service layer |
-| Catch all exceptions silently | Use domain exceptions + handlers |
-| `@app.on_event("startup")` | Use `lifespan` context manager |
-| Skip Depends for DB sessions | Always use DI for testability |
-| Return raw dict | Return Pydantic model |
-
----
-
-## Verification
-
-Test request and response validation, dependency cleanup, authorization, error mapping, blocking-call isolation, lifespan failure, cancellation, and OpenAPI output. Exercise the application through ASGI rather than calling route functions only.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [type-hints.md](type-hints.md) | Pydantic models |
-| [async-patterns.md](async-patterns.md) | Async decisions |
-| [project-structure.md](project-structure.md) | Directory layout |
-| [testing-patterns.md](testing-patterns.md) | Testing FastAPI |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| `db: AsyncSession = Depends(get_db)` repeated everywhere | `DbSession = Annotated[AsyncSession, Depends(get_db)]` |
+| Redundant `await session.close()` inside `async with` | Let `async with async_session_maker() as session:` close cleanly |
+| Deprecated `@app.on_event("startup")` | `@asynccontextmanager async def lifespan(app: FastAPI)` |
+| SQLAlchemy 1.x `Column(...)` untyped fields | SQLAlchemy 2.0 `Mapped[T] = mapped_column(...)` |
+| Return raw dicts or ORM instances directly | Return explicit Pydantic v2 `UserResponse` models |

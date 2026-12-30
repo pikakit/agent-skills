@@ -1,61 +1,63 @@
 ---
 title: Architecture Debate Process
+summary: Compare at least two viable architectural options against YAGNI, KISS, and shared operational criteria using a structured trade-off matrix, explicit non-goals, and recorded concessions.
 kind: process
 impact: standard
 tags: [architecture, debate, trade-offs, yagni, kiss]
 applies_to: [idea-storm]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: W3C Architecture Principles
-    url: https://www.w3.org/wiki/ArchitecturePrinciples
-  - title: NIST SP 800-160 Systems Security Engineering
-    url: https://csrc.nist.gov/publications/detail/sp/800-160/vol-1/rev-1/final
+  - title: Google Cloud Architecture Decision Records
+    url: https://cloud.google.com/architecture/architecture-decision-records
+  - title: AWS Well-Architected Framework
+    url: https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html
 ---
 
 # Architecture Debate Process
 
 ## Preconditions
 
-- Capture a clear 1-2 sentence problem statement.
-- Identify known constraints: timeline, scale, infrastructure, team expertise, and budget.
-- Identify at least two viable architectural alternatives before debate begins.
+- Capture a concise 1–2 sentence problem statement grounded in observed system state.
+- Record known constraints: scale, latency/availability targets, team size and expertise, timeline, budget, and compliance obligations.
+- Identify at least two genuinely viable architectural candidates—including the simplest baseline—before comparing options.
 
 ## Procedure
 
-1. **Scout & Discovery:** Understand existing system state and clarify explicit requirements vs assumptions.
-2. **Research & Analysis:** Evaluate technical options against YAGNI (Do we need this now?), KISS (Is there a simpler way?), and DRY (Are we repeating ourselves?).
-3. **Structured Debate:** Challenge assumptions aggressively. Probe edge cases, operational overhead, failure modes, and long-term maintenance costs.
-4. **Pros/Cons Matrix:** Compare candidates using weighted criteria including complexity, velocity, and lock-in.
-5. **Consensus & Handoff:** Align on the recommended solution, document accepted trade-offs, and generate actionable next steps.
+1. **Scout & Ground:** Separate observed repository facts from unverified assumptions before debating solutions.
+2. **Apply Simplicity Pressure:** Test each candidate against YAGNI (needed now vs. speculative), KISS (lowest operational complexity), and reversibility (cost to migrate later).
+3. **Stress-Test Failure Modes:** Probe failure behavior, data consistency, security boundaries, operational toil, and vendor lock-in across identical criteria.
+4. **Build Trade-Off Matrix:** Document strengths, weaknesses, and accepted concessions cleanly without inventing fake numeric scores.
+5. **Record Consensus & Non-Goals:** State the selected option, explicit non-goals, revisit trigger, and handoff inputs for `project-planner` or `system-design`.
 
 ### Analysis Template
 
 ```markdown
 ## Problem Statement
-[Clear 1-2 sentence description]
+[1-2 sentence problem description]
 
-## Constraints
-- Scale: [requests/sec, data size]
-- Integration: [existing systems]
+## Constraints & Non-Goals
+- Constraints: [scale, team, compliance, budget]
+- Non-Goals: [explicitly excluded scope]
 
 ## Options Evaluated
 
-### Option A: [Name]
-| Pros | Cons |
-|------|------|
-| + Fast to implement | - Limited scalability |
+### Option A: [Simplest Baseline]
+| Strengths | Risks / Costs |
+|-----------|---------------|
+| + Low operational complexity | - Scaling ceiling at [threshold] |
 
-**YAGNI:** ✅ / ❌ | **KISS:** ✅ / ❌ | **DRY:** ✅ / ❌
+**YAGNI:** Pass/Fail | **KISS:** Pass/Fail | **Reversibility:** High/Medium/Low
 
 ## Recommendation
-**Selected:** Option A
-**Trade-offs Accepted:** [documented concessions]
+- **Selected:** Option A
+- **Accepted Trade-offs:** [explicit concessions]
+- **Revisit Trigger:** [measurable threshold to reconsider]
 ```
 
 ## Rollback
 
-Revert to requirements gathering and reframe the problem statement if debate uncovers conflicting assumptions, insoluble trade-offs, or invalid constraints.
+Return to requirements discovery and reframe the problem statement if debate exposes contradictory constraints, missing stakeholder requirements, or no viable option within risk limits.
 
 ## Exit Gate
 
-Pass when consensus is reached on an architecture candidate, accepted trade-offs are explicitly recorded, non-goals are defined, and the decision report is handed off to planning.
+Pass when at least two realistic candidates were evaluated against identical criteria, accepted trade-offs and revisit triggers are recorded, non-goals are explicit, and the decision is ready for planning handoff.

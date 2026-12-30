@@ -1,88 +1,93 @@
 ---
-"title": "Tailwind v4 Configuration"
-"kind": "reference"
-"impact": "standard"
-"tags":
-  - "tailwind-kit"
-"applies_to":
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://tailwindcss.com/docs"
-    "title": "Official documentation"
+title: Tailwind v4 CSS-First Configuration
+summary: 'Configure Tailwind CSS v4 with @import "tailwindcss", CSS-first @theme OKLCH tokens, namespace resets (--color-*: initial), @theme inline for runtime CSS variables, and @custom-variant dark.'
+kind: reference
+impact: standard
+tags: [tailwind-kit, tailwind-v4, theme, dark-mode]
+applies_to: [web]
+last_reviewed: "2026-12-30"
+sources:
+  - title: Tailwind CSS Theme Variables
+    url: https://tailwindcss.com/docs/theme
+  - title: Tailwind CSS Dark Mode
+    url: https://tailwindcss.com/docs/dark-mode
+  - title: Tailwind CSS Functions and Directives
+    url: https://tailwindcss.com/docs/functions-and-directives
 ---
 
-# Tailwind v4 Configuration
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
+# Tailwind v4 CSS-First Configuration
 
 ## Guidance
 
-# Tailwind v4 Configuration
+### 1. Entry Point and Class-Based Dark Mode
 
-## Full Theme Configuration
+In Tailwind CSS v4, replace `@tailwind` directives and `tailwind.config.js` with CSS-first directives:
 
 ```css
+@import "tailwindcss";
+
+/* Opt into class/attribute-driven dark mode instead of prefers-color-scheme only */
+@custom-variant dark (&:where(.dark, .dark *));
+```
+
+### 2. Defining Tokens with `@theme` (Extending vs. Resetting Namespaces)
+
+Variables inside `@theme` automatically generate matching utility classes (`bg-brand`, `text-brand`, `font-display`, `rounded-card`).
+
+```css
+/* Extend defaults while adding project tokens */
 @theme {
-  /* Colors - OKLCH for perceptual uniformity */
-  --color-primary: oklch(0.7 0.15 250);
-  --color-primary-hover: oklch(0.65 0.18 250);
-  --color-secondary: oklch(0.6 0.1 180);
-  
-  --color-surface: oklch(0.98 0 0);
-  --color-surface-dark: oklch(0.15 0 0);
-  --color-surface-elevated: oklch(1 0 0);
-  
-  --color-text: oklch(0.2 0 0);
-  --color-text-muted: oklch(0.5 0 0);
-  --color-text-inverse: oklch(0.95 0 0);
-  
-  /* Spacing scale */
-  --spacing-xs: 0.25rem;
-  --spacing-sm: 0.5rem;
-  --spacing-md: 1rem;
-  --spacing-lg: 2rem;
-  --spacing-xl: 4rem;
-  
-  /* Typography */
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
-  --font-display: 'Outfit', sans-serif;
-  
-  /* Border radius */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 1rem;
-  --radius-full: 9999px;
-  
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
-  --shadow-md: 0 4px 6px rgba(0,0,0,0.1);
-  --shadow-lg: 0 10px 15px rgba(0,0,0,0.1);
+  --color-brand: oklch(0.62 0.18 255);
+  --color-brand-hover: oklch(0.56 0.2 255);
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --radius-card: 0.75rem;
+}
+
+/* Override/lock a full namespace by resetting it first with `initial` */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-canvas: oklch(0.98 0 0);
+  --color-ink: oklch(0.18 0 0);
+  --color-accent: oklch(0.62 0.18 255);
 }
 ```
 
-## Extending vs Overriding
+### 3. Bridging Runtime CSS Variables with `@theme inline`
 
-| Action | Use When |
-|--------|----------|
-| **Extend** | Adding new values alongside defaults |
-| **Override** | Replacing default scale entirely |
-| **Semantic tokens** | Project-specific naming |
+When theme values switch dynamically at runtime (e.g., light/dark mode tokens defined on `:root` and `.dark` or tenant themes), use `@theme inline` so generated utilities reference `var(--surface)` directly instead of baking a static fallback at build time:
 
-## OKLCH Color Format
+```css
+:root {
+  --surface: oklch(0.99 0 0);
+  --surface-muted: oklch(0.95 0 0);
+  --foreground: oklch(0.18 0 0);
+}
 
+.dark {
+  --surface: oklch(0.15 0 0);
+  --surface-muted: oklch(0.22 0 0);
+  --foreground: oklch(0.96 0 0);
+}
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+}
 ```
-oklch(lightness chroma hue)
-     0-1       0-0.4  0-360
-```
 
-- **Lightness:** 0 = black, 1 = white
-- **Chroma:** 0 = gray, higher = more colorful
-- **Hue:** 0 = red, 120 = green, 240 = blue
+### 4. Extending vs. Overriding Decision Matrix
 
-## Verification
+| Pattern | Directive | Use When |
+|---|---|---|
+| **Extend** | `@theme { --color-brand: ...; }` | Adding brand tokens while keeping Tailwind's built-in palette |
+| **Strict Override** | `@theme { --color-*: initial; ... }` | Enforcing a closed design-system palette with zero stray default colors |
+| **Runtime Variable Bridge** | `@theme inline { --color-surface: var(--surface); }` | Values change dynamically via `.dark`, `[data-theme]`, or user themes |
+| **Custom Dark Variant** | `@custom-variant dark (&:where(.dark, .dark *));` | Manual theme toggle overriding OS `prefers-color-scheme` |
 
-Cross-check version-sensitive details with the cited official source and verify the resulting behavior in the target environment.
+### 5. OKLCH Color Scale Reference
+
+`oklch(L C H)` provides perceptually uniform lightness (`L`: `0` black to `1` white), chroma (`C`: `0` gray to `~0.4` vivid), and hue (`H`: `0`–`360` degrees), making accessible light/dark step generation predictable.

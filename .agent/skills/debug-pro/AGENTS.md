@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Production verification gates](references/AGENTS.full.md#rule-production-gates) | - Confirm the target platform and dependency versions from the repository. |
+| high | process | [Production verification gates](rules/production-gates.md) | Trace the causal producer and apply the smallest diff that resolves the root cause without weakening assertions or introducing silent fallbacks. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

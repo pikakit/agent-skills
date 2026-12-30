@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Verified Vercel Release Process](references/AGENTS.full.md#rule-engineering-spec) | Confirm the project owner, project root, framework, locked install command, build command, output, runtime, regions, environment-variable ownership, deployment integration, target environment, and pro |
+| high | process | [Verified Vercel Release Process](rules/engineering-spec.md) | Verify Vercel build output, runtime parity (Fluid Compute vs Edge), scoped environment variables, preview readiness probes, exact production promotion, and instant rollback before completion. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

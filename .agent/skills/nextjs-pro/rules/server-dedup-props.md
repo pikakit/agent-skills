@@ -1,81 +1,62 @@
 ---
-"title": "Avoid Duplicate Serialization in RSC Props"
-"kind": "code"
-"impact": "standard"
-"tags":
-  - "server"
-  - "rsc"
-  - "serialization"
-  - "props"
-  - "client-components"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Avoid Duplicate Serialization in RSC Props"
+summary: "Avoid passing both an array/object and derived copies across the RSC boundary; send the canonical reference once and derive views in the Client Component."
+kind: code
+impact: standard
+tags:
+  - nextjs
+  - rsc
+  - serialization
+  - payload
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Server and Client Components Guide"
+    url: "https://nextjs.org/docs/app/getting-started/server-and-client-components"
 ---
 
 # Avoid Duplicate Serialization in RSC Props
 
-## Avoid Duplicate Serialization in RSC Props
-
-**Impact: LOW (reduces network payload by avoiding duplicate serialization)**
-
-RSC→client serialization deduplicates by object reference, not value. Same reference = serialized once; new reference = serialized again. Do transformations (`.toSorted()`, `.filter()`, `.map()`) in client, not server.
+The React Flight serializer deduplicates identical object references, not structurally equal clones. Operations such as `.toSorted()`, `.filter()`, `.map()`, `.slice()`, or object spreads create fresh references that get serialized a second time in the RSC payload — especially costly for primitive arrays (`string[]`, `number[]`).
 
 ## Incorrect
+
 ```tsx
-// RSC: sends 6 strings (2 arrays × 3 items)
-<ClientList usernames={usernames} usernamesOrdered={usernames.toSorted()} />
+// Server Component serializes every username twice (2 distinct string[])
+export default async function MembersPage() {
+  const usernames = await fetchUsernames()
+  return (
+    <MemberDirectory
+      usernames={usernames}
+      sortedUsernames={usernames.toSorted()}
+    />
+  )
+}
 ```
 
 ## Correct
-```tsx
-// RSC: send once
-<ClientList usernames={usernames} />
 
-// Client: transform there
+```tsx
+// Server Component sends the canonical list once
+export default async function MembersPage() {
+  const usernames = await fetchUsernames()
+  return <MemberDirectory usernames={usernames} />
+}
+
+// Client Component derives sorted/filtered views locally
 'use client'
-const sorted = useMemo(() => [...usernames].sort(), [usernames])
+import { useMemo } from 'react'
+
+export function MemberDirectory({ usernames }: { usernames: readonly string[] }) {
+  const sorted = useMemo(() => usernames.toSorted(), [usernames])
+  return <ul>{sorted.map(name => <li key={name}>{name}</li>)}</ul>
+}
 ```
 
-**Nested deduplication behavior:**
-
-Deduplication works recursively. Impact varies by data type:
-
-- `string[]`, `number[]`, `boolean[]`: **HIGH impact** - array + all primitives fully duplicated
-- `object[]`: **LOW impact** - array duplicated, but nested objects deduplicated by reference
-
-```tsx
-// string[] - duplicates everything
-usernames={['a','b']} sorted={usernames.toSorted()} // sends 4 strings
-
-// object[] - duplicates array structure only
-users={[{id:1},{id:2}]} sorted={users.toSorted()} // sends 2 arrays + 2 unique objects (not 4)
-```
-
-**Operations breaking deduplication (create new references):**
-
-- Arrays: `.toSorted()`, `.filter()`, `.map()`, `.slice()`, `[...arr]`
-- Objects: `{...obj}`, `Object.assign()`, `structuredClone()`, `JSON.parse(JSON.stringify())`
-
-**More examples:**
-
-```tsx
-// ❌ Bad
-<C users={users} active={users.filter(u => u.active)} />
-<C product={product} productName={product.name} />
-
-// ✅ Good
-<C users={users} />
-<C product={product} />
-// Do filtering/destructuring in client
-```
-
-**Exception:** Pass derived data when transformation is expensive or client doesn't need original.
+- Exception: if the client never needs the raw collection (only a small pre-aggregated summary), compute and pass only the smaller derived result from the server.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Compare the Flight payload size (`_rsc` network response or HTML `__next_f` payload) before and after removing redundant derived props and verify no duplicate data arrays are transmitted.

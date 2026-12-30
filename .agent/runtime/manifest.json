@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "entry_count": 19,
+  "chunk_count": 14,
+  "total_bytes": 877939,
+  "entries": {
+    ".agent/scripts/auto_preview.ts": ".agent/runtime/auto_preview.mjs",
+    ".agent/scripts/checklist.ts": ".agent/runtime/checklist.mjs",
+    ".agent/scripts/verify_all.ts": ".agent/runtime/verify_all.mjs",
+    ".agent/scripts/workflow-resolver.ts": ".agent/runtime/workflow-resolver.mjs",
+    ".agent/skills/api-architect/scripts/api_contract_audit.ts": ".agent/runtime/api_contract_audit.mjs",
+    ".agent/skills/cloudflare-deploy/scripts/wrangler_audit.ts": ".agent/runtime/wrangler_audit.mjs",
+    ".agent/skills/data-modeler/scripts/schema_validator.ts": ".agent/runtime/schema_validator.mjs",
+    ".agent/skills/design-system/scripts/ux_audit.ts": ".agent/runtime/ux_audit.mjs",
+    ".agent/skills/knowledge-compiler/scripts/knowledge.ts": ".agent/runtime/knowledge.mjs",
+    ".agent/skills/knowledge-compiler/scripts/secret-scanner.ts": ".agent/runtime/secret-scanner.mjs",
+    ".agent/skills/knowledge-linter/scripts/audit_knowledge.ts": ".agent/runtime/audit_knowledge.mjs",
+    ".agent/skills/mobile-design/scripts/mobile_audit.ts": ".agent/runtime/mobile_audit.mjs",
+    ".agent/skills/nextjs-pro/scripts/nextjs_audit.ts": ".agent/runtime/nextjs_audit.mjs",
+    ".agent/skills/problem-checker/scripts/check_problems.ts": ".agent/runtime/check_problems.mjs",
+    ".agent/skills/security-scanner/scripts/security_audit.ts": ".agent/runtime/security_audit.mjs",
+    ".agent/skills/seo-optimizer/scripts/seo_checker.ts": ".agent/runtime/seo_checker.mjs",
+    ".agent/skills/studio/scripts/search.ts": ".agent/runtime/studio_search.mjs",
+    ".agent/skills/studio/scripts/validate_data.ts": ".agent/runtime/studio_validate_data.mjs",
+    ".agent/skills/typescript-expert/scripts/ts_hygiene_audit.ts": ".agent/runtime/ts_hygiene_audit.mjs"
+  }
+}

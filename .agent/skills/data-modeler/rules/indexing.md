@@ -4,7 +4,7 @@ kind: reference
 impact: high
 tags: [database, indexes, query-plans]
 applies_to: [postgresql, relational-databases]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: PostgreSQL Indexes
     url: https://www.postgresql.org/docs/current/indexes.html
@@ -160,12 +160,6 @@ LIMIT 20;
 | Create index blocking production | Use `CREATE INDEX CONCURRENTLY` |
 | Ignore index size and maintenance | Monitor with `pg_stat_user_indexes` |
 
----
-
-
-
----
-
 ## Verification
 
 Capture before/after plans and representative latency, rows, buffers, write cost, and index size. Verify production-safe creation, monitoring, and rollback; remove unused indexes only after observing the complete workload cycle.
@@ -177,7 +171,3 @@ Capture before/after plans and representative latency, rows, buffers, write cost
 | [optimization.md](optimization.md) | EXPLAIN ANALYZE for query tuning |
 | [schema-design.md](schema-design.md) | Schema that indexes support |
 | [SKILL.md](../SKILL.md) | Index type quick reference |
-
----
-
-⚡ PikaKit v3.9.224

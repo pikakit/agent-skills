@@ -13,7 +13,7 @@ claim: Path aliases may replace deep relative imports only after TypeScript, run
 evidence:
   - type: repo_file
     ref: tsconfig.json
-    result: contradicts
+    result: supports
     verified_at: 2026-09-29T00:00:00Z
     note: The current compiler configuration defines neither baseUrl nor paths.
 provenance:

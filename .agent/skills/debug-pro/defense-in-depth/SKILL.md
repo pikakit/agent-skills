@@ -14,39 +14,61 @@ metadata:
   coordinates_with: ["debug-pro","security-scanner","test-architect"]
   capabilities: ["map validation boundaries","place complementary controls","verify bypass resistance"]
   platforms: ["cross-platform"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
 # Defense-in-Depth Validation
 
-## Operating contract
+Validate at every layer invalid data traverses so a defect class becomes structurally impossible—not merely patched on one call path.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Precondition
 
-## Workflow
+Apply **after** locating the causal origin via [../root-cause-tracing/SKILL.md](../root-cause-tracing/SKILL.md). Layering checks around an unexplained bug hides symptoms without fixing the producer.
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+## Why Single-Point Validation Fails
 
-## Capabilities
+- **Bypassed entry points**: internal callers, workers, CLI commands, and migrations skip outer API handlers.
+- **Test mocks**: mocking the outer layer sends unvalidated values directly into inner domain logic.
+- **Silent coercion**: fallbacks (`dir || process.cwd()`) turn empty inputs into destructive side effects.
+- **Context hazards**: inputs valid in production can corrupt the repo in test or local environments.
 
-- map validation boundaries
-- place complementary controls
-- verify bypass resistance
+## The 4 Validation Layers
 
-## Safety and quality gates
+| Layer | Placement | Responsibility | Failure Action |
+|---|---|---|---|
+| **1. Entry Point** | API/CLI/public factory | Reject empty, malformed, or wrong-type input at trust boundary | Fail fast with field & reason |
+| **2. Business Invariants** | Domain service / state transition | Re-assert preconditions before mutating state | Throw invariant error; never default |
+| **3. Environment Guards** | FS, shell, DB, external sink | Block context-unsafe targets (e.g., writes outside `tmpdir` in tests, path traversal) | Abort before side effect runs |
+| **4. Debug Instrumentation** | Immediately pre-sink | Log redacted context (`inputs`, resolved path, `cwd`, env, stack) | Preserve forensics if bypassed |
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+```typescript
+// L1 Entry: reject bad input at boundary
+if (!workingDir.trim() || !existsSync(workingDir)) throw new Error(`Invalid workingDir: ${workingDir}`);
+// L2 Business: enforce domain invariant internally
+if (!workspace.projectDir) throw new Error('workspace.projectDir invariant violated');
+// L3 Environment: block unsafe test-mode side effects (path-boundary safe; avoids /tmp-evil prefix bypass)
+const tmpRoot = resolve(tmpdir());
+const rel = relative(tmpRoot, resolve(dir));
+const isInsideTmp = rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+if (process.env.NODE_ENV === 'test' && !isInsideTmp) {
+  throw new Error(`Refusing git init outside tmpdir in tests: ${dir}`);
+}
+// L4 Forensics: capture redacted pre-execution trail
+logger.debug('git.init.pre', { dir: resolve(dir), cwd: process.cwd(), stack: new Error().stack });
+```
 
-## References
+## Protocol & Anti-Patterns
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html).
+1. **Map every hop** from producer to sink and eliminate silent fallbacks (`|| ''`, `?? '.'`).
+2. **Place distinct controls** at all four layers (avoid copy-pasting the same superficial check).
+3. **Test bypass resistance**: bypass Layer 1 in a test and prove Layer 2 rejects bad state; prove Layer 3 blocks unsafe targets.
+4. **Redact secrets/PII** from Layer 4 logs and error messages.
+- **Avoid**: trusting compile-time types at runtime boundaries, swallowing invariant exceptions, or guarding without fixing the upstream trigger.
+
+## Related Resources
+
+- [../root-cause-tracing/SKILL.md](../root-cause-tracing/SKILL.md) — Trace the bad producer before layering defenses.
+- [../verification-before-completion/SKILL.md](../verification-before-completion/SKILL.md) — Verify bypass-resistance tests freshly pass.
+- [../SKILL.md](../SKILL.md) — Parent 4-phase debugging workflow.
+- [../rules/production-gates.md](../rules/production-gates.md) — Rollback and release gate checklist.

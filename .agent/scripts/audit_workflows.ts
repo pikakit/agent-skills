@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_IDS } from './workflow-catalog.ts';
 import {
   createWorkflowValidator,
   loadSkillRegistry,
   parseWorkflowDocument,
+  routeEntrypoints,
   schemaErrors,
   validateSkillRoute,
   type WorkflowMetadata,
@@ -15,6 +16,7 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WORKFLOW_LIMIT = 8 * 1024;
+const OS_PLATFORMS = new Set(['windows', 'linux', 'macos']);
 const FORBIDDEN: Array<[RegExp, string]> = [
   [/@\[[^\]]+\]/i, 'unregistered IDE pseudo-token'],
   [/\bnotify_user\b/i, 'unregistered notify_user pseudo-interface'],
@@ -39,8 +41,19 @@ export interface WorkflowAuditReport {
   issues: Array<{ file: string; message: string }>;
 }
 
-function phasesIn(body: string): Set<string> {
-  return new Set([...body.matchAll(/^\d+\. \*\*([a-z0-9-]+)\*\*:/gim)].map(match => match[1]));
+function phaseLinesIn(body: string): Map<string, string> {
+  const lines = new Map<string, string>();
+  for (const match of body.matchAll(/^(?:\d+\.|-)\s+\*\*([a-z0-9-]+)\*\*:(.*)$/gim)) {
+    lines.set(match[1]!, match[2] ?? '');
+  }
+  return lines;
+}
+
+function isFresh(dateValue: string, intervalDays: number, now: Date): boolean {
+  const reviewed = new Date(`${dateValue}T23:59:59.999Z`);
+  return Number.isFinite(reviewed.getTime())
+    && reviewed.getTime() <= now.getTime() + 86_400_000
+    && reviewed.getTime() + intervalDays * 86_400_000 >= now.getTime();
 }
 
 function auditMetadata(
@@ -48,28 +61,64 @@ function auditMetadata(
   metadata: WorkflowMetadata,
   body: string,
   projectRoot: string,
+  now: Date,
 ): string[] {
   const issues: string[] = [];
   const expectedId = file.replace(/\.md$/i, '');
   if (metadata.id !== expectedId) issues.push(`id must match filename: ${expectedId}`);
   const registry = loadSkillRegistry(projectRoot);
-  const phases = phasesIn(body);
+  const phaseLines = phaseLinesIn(body);
+  const phases = new Set(phaseLines.keys());
+  const usesJitPhaseMarkers = /\*\(JIT load:/i.test(body) || /^##\s+Skill Routing \(JIT\)\s*$/im.test(body);
   const routes = [...metadata.skills.required, ...metadata.skills.conditional];
   const routeIds = new Set<string>();
+  let anyRequiredEntrypoint = false;
+
   for (const route of routes) {
     if (routeIds.has(route.id)) issues.push(`duplicate skill route: ${route.id}`);
     routeIds.add(route.id);
-    issues.push(...validateSkillRoute(route, registry.get(route.id), projectRoot));
+    const skill = registry.get(route.id);
+    issues.push(...validateSkillRoute(route, skill, projectRoot));
+    const isRequired = metadata.skills.required.includes(route);
     for (const phase of route.phases) {
-      if (!phases.has(phase)) issues.push(`${route.id} references missing phase: ${phase}`);
-    }
-    if (!body.includes(`\`${route.id}\``)) issues.push(`${route.id} is declared but not used in the workflow body`);
-    if (route.entrypoint) {
-      const entrypoint = registry.get(route.id)?.entrypoints.get(route.entrypoint);
-      if (entrypoint?.network && metadata.network_policy === 'deny_by_default') {
-        issues.push(`${route.id}.${route.entrypoint} requires network but workflow denies network`);
+      if (!phases.has(phase)) {
+        issues.push(`${route.id} references missing phase: ${phase}`);
+      } else if (isRequired && usesJitPhaseMarkers) {
+        const line = phaseLines.get(phase) ?? '';
+        const jitMatch = line.match(/\*\(JIT load:\s*([^)]+)\)\*/i);
+        const jitList = jitMatch?.[1] ?? '';
+        if (!jitList.includes(`\`${route.id}\``)) {
+          issues.push(`${route.id} is required in phase "${phase}" but missing from *(JIT load: ...)*`);
+        }
       }
     }
+    if (!body.includes(`\`${route.id}\``)) issues.push(`${route.id} is declared but not used in the workflow body`);
+
+    const entrypoints = routeEntrypoints(route);
+    if (isRequired && entrypoints.length > 0) {
+      anyRequiredEntrypoint = true;
+    }
+    for (const epName of entrypoints) {
+      const entrypoint = skill?.entrypoints.get(epName);
+      if (entrypoint?.network && metadata.network_policy === 'deny_by_default') {
+        issues.push(`${route.id}.${epName} requires network but workflow denies network`);
+      }
+    }
+
+    if (metadata.tier && metadata.skills.required.includes(route) && skill) {
+      const skillOsPlatforms = skill.platforms.filter(platform => OS_PLATFORMS.has(platform));
+      const workflowOsPlatforms = metadata.platforms.filter(platform => OS_PLATFORMS.has(platform));
+      if (skillOsPlatforms.length > 0 && workflowOsPlatforms.length > 0) {
+        const missingOs = workflowOsPlatforms.filter(os => !skillOsPlatforms.includes(os));
+        if (missingOs.length > 0) {
+          issues.push(`${route.id} does not support workflow OS platform(s): ${missingOs.join(', ')}`);
+        }
+      }
+    }
+  }
+
+  if (anyRequiredEntrypoint && !metadata.side_effects.includes('process')) {
+    issues.push('workflow with required executable entrypoint must declare "process" side effect');
   }
   if (metadata.side_effects.includes('network') && metadata.network_policy !== 'allow_declared') {
     issues.push('network side effect requires allow_declared policy');
@@ -77,6 +126,22 @@ function auditMetadata(
   if (metadata.side_effects.includes('deploy') && metadata.risk_tier !== 'critical') {
     issues.push('deploy side effect requires critical risk tier');
   }
+  if (metadata.approval_gates && metadata.approval_gates.length > 0) {
+    if (!body.includes('## Approval Gates')) {
+      issues.push('workflow declares approval_gates but body is missing "## Approval Gates" section');
+    }
+    for (const gate of metadata.approval_gates) {
+      if (!phases.has(gate.before_phase)) {
+        issues.push(`approval_gate references missing phase: ${gate.before_phase}`);
+      }
+    }
+  }
+  if (typeof metadata.review_interval_days === 'number') {
+    if (!isFresh(metadata.last_reviewed, metadata.review_interval_days, now)) {
+      issues.push(`workflow review is stale for ${metadata.risk_tier} risk (${metadata.last_reviewed})`);
+    }
+  }
+
   return issues;
 }
 
@@ -84,6 +149,7 @@ export function auditWorkflowContent(
   file: string,
   content: string,
   projectRoot = ROOT,
+  now = new Date(),
 ): WorkflowAuditResult {
   const issues: string[] = [];
   if (Buffer.byteLength(content, 'utf8') > WORKFLOW_LIMIT) issues.push(`workflow exceeds ${WORKFLOW_LIMIT} bytes`);
@@ -100,7 +166,7 @@ export function auditWorkflowContent(
     return { file, issues };
   }
   if (parsed.body.trim() === '') issues.push('workflow body is empty');
-  issues.push(...auditMetadata(file, parsed.frontmatter, parsed.body, projectRoot));
+  issues.push(...auditMetadata(file, parsed.frontmatter, parsed.body, projectRoot, now));
   for (const [pattern, message] of FORBIDDEN) {
     if (pattern.test(content)) issues.push(message);
   }
@@ -110,7 +176,7 @@ export function auditWorkflowContent(
   return { file, issues };
 }
 
-export function auditWorkflows(projectPath: string): WorkflowAuditResult[] {
+export function auditWorkflows(projectPath: string, now = new Date()): WorkflowAuditResult[] {
   const projectRoot = resolve(projectPath);
   const directory = join(projectRoot, '.agent', 'workflows');
   const files = readdirSync(directory)
@@ -121,6 +187,7 @@ export function auditWorkflows(projectPath: string): WorkflowAuditResult[] {
     file,
     readFileSync(join(directory, file), 'utf8'),
     projectRoot,
+    now,
   ));
   const actual = new Set(files.map(file => file.replace(/\.md$/i, '')));
   for (const id of WORKFLOW_IDS) {
@@ -230,5 +297,18 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function normalizeModulePath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const isMain = Boolean(
+  process.argv[1] && normalizeModulePath(process.argv[1]) === normalizeModulePath(fileURLToPath(import.meta.url)),
+);
 if (isMain) process.exitCode = main();

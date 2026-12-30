@@ -32,7 +32,7 @@
     "type": { "const": "governance" },
     "risk_tier": { "enum": ["critical", "high", "standard"] },
     "activation": { "enum": ["always_on", "conditional"] },
-    "trigger": { "const": "always_on" },
+    "trigger": { "enum": ["always_on", "model_decision", "manual"] },
     "canonical_topics": {
       "type": "array",
       "minItems": 1,

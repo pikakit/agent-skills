@@ -1,114 +1,72 @@
 ---
-"title": "Strategic Suspense Boundaries"
-"kind": "code"
-"impact": "high"
-"tags":
-  - "async"
-  - "suspense"
-  - "streaming"
-  - "layout-shift"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Stream Slow Subtrees with Granular Suspense Boundaries"
+summary: "Place <Suspense> around slow async Server Components or pass unawaited promises into React use() so static layout shells stream immediately."
+kind: code
+impact: high
+tags:
+  - nextjs
+  - streaming
+  - suspense
+  - rsc
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Fetching Data and Streaming Guide"
+    url: "https://nextjs.org/docs/app/getting-started/fetching-data"
+  - title: "React <Suspense> Reference"
+    url: "https://react.dev/reference/react/Suspense"
+  - title: "React use() Hook Reference"
+    url: "https://react.dev/reference/react/use"
 ---
 
-# Strategic Suspense Boundaries
+# Stream Slow Subtrees with Granular Suspense Boundaries
 
-## Strategic Suspense Boundaries
-
-Instead of awaiting data in async components before returning JSX, use Suspense boundaries to show the wrapper UI faster while data loads.
+Awaiting slow data at the top of `page.tsx` blocks the entire HTML response (shell, navigation, hero, footer) until the slowest query completes. Wrap independent slow subtrees in `<Suspense>` boundaries — or kick off the promise in the Server Component and unwrap it with `use(promise)` inside a Client Component wrapped in `<Suspense>`.
 
 ## Incorrect
+
 ```tsx
-async function Page() {
-  const data = await fetchData() // Blocks entire page
-  
+export default async function AnalyticsPage() {
+  // Blocks the entire page shell for 900ms while slow telemetry runs
+  const metrics = await fetchSlowMetrics()
+
   return (
-    <div>
-      <div>Sidebar</div>
-      <div>Header</div>
-      <div>
-        <DataDisplay data={data} />
-      </div>
-      <div>Footer</div>
-    </div>
+    <section>
+      <h1>Workspace Analytics</h1>
+      <MetricsGrid metrics={metrics} />
+    </section>
   )
 }
 ```
-
-The entire layout waits for data even though only the middle section needs it.
 
 ## Correct
-```tsx
-function Page() {
-  return (
-    <div>
-      <div>Sidebar</div>
-      <div>Header</div>
-      <div>
-        <Suspense fallback={<Skeleton />}>
-          <DataDisplay />
-        </Suspense>
-      </div>
-      <div>Footer</div>
-    </div>
-  )
-}
-
-async function DataDisplay() {
-  const data = await fetchData() // Only blocks this component
-  return <div>{data.content}</div>
-}
-```
-
-Sidebar, Header, and Footer render immediately. Only DataDisplay waits for data.
-
-**Alternative (share promise across components):**
 
 ```tsx
-function Page() {
-  // Start fetch immediately, but don't await
-  const dataPromise = fetchData()
-  
+import { Suspense } from 'react'
+
+async function MetricsSection() {
+  const metrics = await fetchSlowMetrics()
+  return <MetricsGrid metrics={metrics} />
+}
+
+export default function AnalyticsPage() {
   return (
-    <div>
-      <div>Sidebar</div>
-      <div>Header</div>
-      <Suspense fallback={<Skeleton />}>
-        <DataDisplay dataPromise={dataPromise} />
-        <DataSummary dataPromise={dataPromise} />
+    <section>
+      <h1>Workspace Analytics</h1>
+      <Suspense fallback={<MetricsSkeleton />}>
+        <MetricsSection />
       </Suspense>
-      <div>Footer</div>
-    </div>
+    </section>
   )
-}
-
-function DataDisplay({ dataPromise }: { dataPromise: Promise<Data> }) {
-  const data = use(dataPromise) // Unwraps the promise
-  return <div>{data.content}</div>
-}
-
-function DataSummary({ dataPromise }: { dataPromise: Promise<Data> }) {
-  const data = use(dataPromise) // Reuses the same promise
-  return <div>{data.summary}</div>
 }
 ```
 
-Both components share the same promise, so only one fetch occurs. Layout renders immediately while both components wait together.
-
-**When NOT to use this pattern:**
-
-- Critical data needed for layout decisions (affects positioning)
-- SEO-critical content above the fold
-- Small, fast queries where suspense overhead isn't worth it
-- When you want to avoid layout shift (loading → content jump)
-
-**Trade-off:** Faster initial paint vs potential layout shift. Choose based on your UX priorities.
+- When multiple Client Components need the same async payload, initiate `const metricsPromise = fetchSlowMetrics()` in the Server Component (without `await`), pass `metricsPromise` as a prop, and unwrap with `use(metricsPromise)` inside a shared `<Suspense>` boundary.
+- Reserve top-level `await` for critical above-the-fold SEO content or data that determines `notFound()` / `redirect()` status codes.
+- Size fallback skeletons to match final content dimensions to prevent CLS.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Simulate a `600ms` delay in `fetchSlowMetrics()` and inspect the chunked HTML response (`curl -N` or DevTools Timeline) to confirm `<h1>Workspace Analytics</h1>` and `<MetricsSkeleton />` arrive before the metrics query resolves.

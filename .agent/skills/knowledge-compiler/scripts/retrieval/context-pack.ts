@@ -3,9 +3,12 @@ import type { ContextPack, ContextPackRequest, KnowledgeIndex, QueryMatch, Skipp
 import { KnowledgeRetrievalError } from './types.ts';
 
 function entry(match: QueryMatch): string {
-  const lines = [`## ${match.id}: ${match.title}`, `Claim: ${match.claim}`];
+  const staleTag = match.stale
+    ? ` [STALE — last verified ${match.lastVerified ?? 'unknown'}]`
+    : '';
+  const lines = [`## ${match.id}: ${match.title}${staleTag}`, `Claim: ${match.claim}`];
   if (match.action) lines.push(`Action: ${match.action}`);
-  const supportingEvidence = match.evidence.filter(item => item.result !== 'contradicts').slice(0, 2);
+  const supportingEvidence = match.evidence.filter(item => item.result !== 'contradicts' && item.result !== 'inconclusive').slice(0, 2);
   if (supportingEvidence.length > 0) {
     lines.push(`Evidence: ${supportingEvidence.map(item => `${item.type}:${item.ref}`).join('; ')}`);
   }

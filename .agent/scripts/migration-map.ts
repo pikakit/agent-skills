@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { discoverRuleFiles, discoverSkillDocuments, normalizeNewlines, parseMarkdown } from './utils/skill-docs.ts';
@@ -112,7 +112,7 @@ function validateLegacyEntries(entries: LegacyMigrationEntry[]): string[] {
 export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   const update = args.length === 1 && args[0] === '--update';
   if (args.length > (update ? 1 : 0)) {
-    console.error('Usage: npx tsx .agent/scripts/migration-map.ts [--update]');
+    console.error('Usage: node --import tsx .agent/scripts/migration-map.ts [--update]');
     return 2;
   }
   try {
@@ -137,5 +137,18 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function normalizeModulePath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const isMain = Boolean(
+  process.argv[1] && normalizeModulePath(process.argv[1]) === normalizeModulePath(fileURLToPath(import.meta.url)),
+);
 if (isMain) process.exitCode = main();

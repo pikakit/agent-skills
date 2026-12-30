@@ -4,7 +4,7 @@ kind: reference
 impact: high
 tags: [database, queries, performance]
 applies_to: [postgresql, relational-databases]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: PostgreSQL Using EXPLAIN
     url: https://www.postgresql.org/docs/current/using-explain.html
@@ -155,12 +155,6 @@ SELECT reltuples AS estimate FROM pg_class WHERE relname = 'orders';
 | Use LIKE '%term%' for search | Use full-text search with GIN |
 | Ignore N+1 queries | Use JOIN or include/loader |
 
----
-
-
-
----
-
 ## Verification
 
 Compare query count and execution plans using representative parameters and volume. Measure latency percentiles, database CPU/I/O, lock waits, cache hit behavior, and correctness; retain a rollback when plans regress.
@@ -172,7 +166,3 @@ Compare query count and execution plans using representative parameters and volu
 | [indexing.md](indexing.md) | Create indexes for slow queries |
 | [orm-selection.md](orm-selection.md) | ORM-level N+1 prevention |
 | [SKILL.md](../SKILL.md) | Decision checklist |
-
----
-
-⚡ PikaKit v3.9.224

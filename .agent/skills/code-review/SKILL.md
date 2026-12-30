@@ -14,39 +14,56 @@ metadata:
   coordinates_with: ["code-craft","security-scanner","test-architect"]
   capabilities: ["identify actionable defects","rank findings by impact","assess test coverage and residual risk"]
   platforms: ["cross-platform"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
-# code-review
+# Code Review
 
-## Operating contract
+Deliver risk-prioritized, findings-first diff reviews. Catch defects that break users, data, or security before style preferences—and never mutate workspace files during a review-only pass.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Preparation
 
-## Workflow
+1. Confirm review base, changed files, intended behavior, and compatibility requirements.
+2. Read surrounding callers, schemas, and tests—never judge diff hunks in isolation.
+3. Map trust boundaries touched by the change (input, auth, persistence, shell, network, filesystem).
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+## Risk-Prioritized Review Order
 
-## Capabilities
+Inspect strictly in this order:
+1. **Correctness & Security**: logic bugs, null/empty/off-by-one crashes, authn/authz bypasses, injection (SQL/XSS/command/path traversal), secret leaks, unvalidated input, unsafe deserialization.
+2. **Data & Contract Integrity**: breaking API/schema/type changes, locking or non-reversible migrations, non-atomic partial writes, precision/timezone/encoding loss.
+3. **Concurrency & Failure Modes**: races, TOCTOU, missing timeouts/idempotency/cancellation, swallowed errors or unhandled rejections, resource leaks, N+1 queries, unbounded loops/memory.
+4. **Maintainability & Tests**: missing tests for new branches and failure paths, flaky or implementation-coupled assertions, dead code, unnecessary abstraction, unclear invariants.
 
-- identify actionable defects
-- rank findings by impact
-- assess test coverage and residual risk
+## Blocking vs. Non-Blocking Taxonomy
 
-## Safety and quality gates
+| Tag | Severity | Blocks Merge? | Criteria |
+|---|---|---|---|
+| `BLOCKING` | Critical / High | **Yes** | Correctness bug, security flaw, data loss, unauthorized contract break, missing critical test, failing gate |
+| `SUGGESTION` | Medium | No | Clear improvement to resilience, performance, or maintainability |
+| `NIT` | Low | No | Minor naming/readability polish—label explicitly so it never stalls merge |
+| `QUESTION` | Clarification | Conditional | Unclear invariant or hidden dependency (blocks only if high risk stays unverified) |
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+**Merge gate**: approve only when `BLOCKING === 0`, required checks pass, and high-risk `QUESTION` items are resolved.
 
-## References
+## Actionable Feedback Format
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://google.github.io/eng-practices/review/reviewer/).
+Lead with highest-severity findings first. Every finding must state:
+1. **Tag & location**: `[BLOCKING] path/to/file.ts:42`
+2. **Concrete failure scenario**: exact input, state, or race that fails and its impact.
+3. **Minimal remedy**: concise fix direction or patch sketch.
+
+If zero defects are found, state explicitly what was reviewed, which checks ran, and any unverified surfaces or test gaps—never post a blind "LGTM".
+
+## Anti-Patterns
+
+- Nitpicking formatting before checking correctness, security, and failure modes.
+- Vague remarks ("feels fragile") without a concrete trigger or fix.
+- Approving diffs with unverified migrations, skipped tests, or silent `catch` blocks.
+
+## Boundaries & Resources
+
+Route implementation edits to `code-craft`, deep security audits to `security-scanner`, test architecture to `test-architect`, and breaking-change governance to `code-constitution`.
+- [rules/engineering-spec.md](rules/engineering-spec.md) — Severity taxonomy, concrete failure-scenario proof, security/migration escalation, and anti-"LGTM" exit gate.
+- [AGENTS.md](AGENTS.md) — Compiled mandatory rule index.

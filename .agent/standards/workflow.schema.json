@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pikakit.com/schemas/workflow-v2.json",
-  "title": "PikaKit Workflow Descriptor v2",
+  "title": "PikaKit Workflow Descriptor v2 (Frontier-Native)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,15 @@
     "schema_version": { "const": "2.0.0" },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
     "description": { "type": "string", "minLength": 40, "maxLength": 512 },
+    "tier": { "enum": ["core", "domain", "meta"] },
+    "kind": { "enum": ["pipeline", "modes"] },
+    "execution_mode": { "enum": ["advisory", "verification", "mutation", "service", "deployment"] },
+    "effort_profiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["quick", "standard", "deep"] }
+    },
     "chain": { "type": "string", "minLength": 1 },
     "risk_tier": { "enum": ["critical", "high", "standard"] },
     "triggers": { "$ref": "#/$defs/triggers" },
@@ -41,8 +50,54 @@
       "uniqueItems": true,
       "items": { "enum": ["scope", "preflight", "verification", "security", "readiness", "completion"] }
     },
-    "last_reviewed": { "type": "string", "format": "date" }
+    "approval_gates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["before_phase", "requires"],
+        "properties": {
+          "before_phase": { "type": "string", "minLength": 1 },
+          "requires": { "type": "string", "minLength": 5 }
+        }
+      }
+    },
+    "last_reviewed": { "type": "string", "format": "date" },
+    "review_interval_days": { "enum": [90, 180, 365] }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "risk_tier": { "const": "critical" },
+          "review_interval_days": { "type": "integer" }
+        },
+        "required": ["risk_tier", "review_interval_days"]
+      },
+      "then": { "properties": { "review_interval_days": { "const": 90 } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "risk_tier": { "const": "high" },
+          "review_interval_days": { "type": "integer" }
+        },
+        "required": ["risk_tier", "review_interval_days"]
+      },
+      "then": { "properties": { "review_interval_days": { "const": 180 } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "risk_tier": { "const": "standard" },
+          "review_interval_days": { "type": "integer" }
+        },
+        "required": ["risk_tier", "review_interval_days"]
+      },
+      "then": { "properties": { "review_interval_days": { "const": 365 } } }
+    }
+  ],
   "$defs": {
     "triggers": {
       "type": "array", "minItems": 3, "uniqueItems": true,
@@ -56,27 +111,64 @@
       "type": "array", "minItems": 1, "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
     },
+    "entrypointName": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "conditionExpr": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^!?[a-zA-Z0-9_.]+(?:!?=[a-zA-Z0-9_./:-]+)?(?:\\s*(?:&&|\\|\\|)\\s*!?[a-zA-Z0-9_.]+(?:!?=[a-zA-Z0-9_./:-]+)?)*$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/conditionExpr" } },
+            "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/conditionExpr" } },
+            "not": { "$ref": "#/$defs/conditionExpr" }
+          }
+        }
+      ]
+    },
     "requiredRoute": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "phases", "capabilities"],
+      "not": {
+        "properties": { "entrypoint": {}, "entrypoints": {} },
+        "required": ["entrypoint", "entrypoints"]
+      },
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$" },
         "phases": { "$ref": "#/$defs/nonEmptyStrings" },
         "capabilities": { "$ref": "#/$defs/nonEmptyStrings" },
-        "entrypoint": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        "entrypoint": { "$ref": "#/$defs/entrypointName" },
+        "entrypoints": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/entrypointName" } },
+        "min_effort": { "enum": ["quick", "standard", "deep"] },
+        "load_mode": { "enum": ["full", "on_failure"] }
       }
     },
     "conditionalRoute": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "phases", "capabilities", "when"],
+      "not": {
+        "properties": { "entrypoint": {}, "entrypoints": {} },
+        "required": ["entrypoint", "entrypoints"]
+      },
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?$" },
         "phases": { "$ref": "#/$defs/nonEmptyStrings" },
         "capabilities": { "$ref": "#/$defs/nonEmptyStrings" },
-        "entrypoint": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-        "when": { "$ref": "#/$defs/nonEmptyStrings" }
+        "entrypoint": { "$ref": "#/$defs/entrypointName" },
+        "entrypoints": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/entrypointName" } },
+        "min_effort": { "enum": ["quick", "standard", "deep"] },
+        "load_mode": { "enum": ["full", "on_failure"] },
+        "when": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/conditionExpr" } }
       }
     }
   }

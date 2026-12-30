@@ -1,90 +1,67 @@
 ---
-"title": "Use after() for Non-Blocking Operations"
-"kind": "code"
-"impact": "standard"
-"tags":
-  - "server"
-  - "async"
-  - "logging"
-  - "analytics"
-  - "side-effects"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs/app/api-reference/functions/after"
-    "title": "Next.js after API reference"
+title: "Schedule Post-Response Work with after()"
+summary: "Offload non-critical audit logging, analytics, and telemetry with next/server after() so mutations return immediately while serverless runtimes still wait for completion."
+kind: code
+impact: standard
+tags:
+  - nextjs
+  - after
+  - logging
+  - performance
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js after() API Reference"
+    url: "https://nextjs.org/docs/app/api-reference/functions/after"
 ---
 
-# Use after() for Non-Blocking Operations
+# Schedule Post-Response Work with after()
 
-## Use after() for Non-Blocking Operations
-
-Use Next.js's `after()` to schedule work that should execute after a response is sent. This prevents logging, analytics, and other side effects from blocking the response.
+In Route Handlers, Server Actions, and Server Components, `after()` from `next/server` runs non-blocking side effects after the response finishes streaming while extending the serverless/function lifecycle until the callback settles — avoiding both response latency and dropped fire-and-forget promises.
 
 ## Incorrect
-```tsx
-import { logUserAction } from '@/app/utils'
 
+```ts
 export async function POST(request: Request) {
-  // Perform mutation
-  await updateDatabase(request)
-  
-  // Logging blocks the response
-  const userAgent = request.headers.get('user-agent') || 'unknown'
-  await logUserAction({ userAgent })
-  
-  return new Response(JSON.stringify({ status: 'success' }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' }
+  const payload = await request.json()
+  await saveOrder(payload)
+
+  // Blocks client response on slow analytics/audit I/O
+  await recordAuditLog({
+    userAgent: request.headers.get('user-agent') ?? 'unknown',
+    orderId: payload.id,
   })
+
+  return Response.json({ ok: true })
 }
 ```
 
 ## Correct
-```tsx
+
+```ts
 import { after } from 'next/server'
-import { headers, cookies } from 'next/headers'
-import { logUserAction } from '@/app/utils'
+import { headers } from 'next/headers'
 
 export async function POST(request: Request) {
-  // Perform mutation
-  await updateDatabase(request)
-  
-  // Log after response is sent
+  const payload = await request.json()
+  await saveOrder(payload)
+
   after(async () => {
-    const userAgent = (await headers()).get('user-agent') || 'unknown'
-    const sessionCookie = (await cookies()).get('session-id')?.value || 'anonymous'
-    
-    await logUserAction({ sessionCookie, userAgent })
+    const userAgent = (await headers()).get('user-agent') ?? 'unknown'
+    // Always await async work inside after() so the runtime tracks completion
+    await recordAuditLog({ userAgent, orderId: payload.id })
   })
-  
-  return new Response(JSON.stringify({ status: 'success' }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' }
-  })
+
+  return Response.json({ ok: true })
 }
 ```
 
-The response is sent without waiting for the callback, while the callback itself awaits and returns its asynchronous work so the runtime can track completion and failures.
-
-**Common use cases:**
-
-- Analytics tracking
-- Audit logging
-- Sending notifications
-- Cache invalidation
-- Cleanup tasks
-
-**Important notes:**
-
-- `after()` runs even if rendering throws, or a redirect or not-found response occurs
-- Works in Server Actions, Route Handlers, and Server Components
-- Await or return every Promise created inside the callback; do not start detached work
-
-Reference: [https://nextjs.org/docs/app/api-reference/functions/after](https://nextjs.org/docs/app/api-reference/functions/after)
+- Always `await` (or return) promises inside `after()`; unawaited promises may be terminated prematurely.
+- Remember `after()` executes even when the route throws, redirects, or calls `notFound()`; guard side effects if they should run only after a successful commit.
+- Note that `after()` cannot mutate response headers or cookies after the response starts.
 
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Benchmark the endpoint response time with an intentionally delayed audit logger (`200ms`) and verify the HTTP response returns immediately while the audit record still completes reliably.

@@ -1,5 +1,5 @@
-# Agent Skill Kit - Gitignore v3.9.116 (2026-04)
-# FAANG-Grade patterns for TypeScript-first development
+# Agent Skill Kit - Gitignore
+# Production-Grade TypeScript patterns
 
 # ============================================================
 # Dependencies & Package Managers
@@ -138,9 +138,7 @@ deployment-*.tgz
 # PikaKit CLI
 .pikakit-cache/
 skill-*.lock
-
-# Runtime binary cache (auto-generated, not for source control)
-.agent/memory.sqlite
+**/.knowledge.lock
 
 # Cloned repos (like vercel-labs/agent-skills)
 agent-skills/
@@ -177,3 +175,4 @@ audit_result.txt
 docs/*
 !docs/README.md
 !docs/SKILL_DESIGN_GUIDE.md
+!docs/WORKFLOW_DESIGN_GUIDE.md

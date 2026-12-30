@@ -9,17 +9,13 @@
   - "slots"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+  - "url": "https://react.dev/learn/passing-data-deeply-with-context"
+    "title": "React Passing Data Deeply with Context"
 ---
 
 # Compound Components Pattern
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
 
 ## Guidance
 

@@ -14,7 +14,7 @@ metadata:
   coordinates_with: [api-architect, security-scanner, data-modeler, offensive-sec]
   capabilities: [authentication-design, authorization-design, token-lifecycle, account-recovery]
   platforms: [web, mobile, backend]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 90
 ---
 
@@ -51,6 +51,15 @@ Design identity controls that fail closed and can be revoked, observed, and reco
 - Rotate session identifiers after authentication and privilege changes.
 - Require recent authentication for credential, recovery, payment, and privilege changes.
 - Log security outcomes without tokens, passwords, recovery codes, or unnecessary personal data.
+
+## LLM Red Flags
+
+- Omitting PKCE (`S256`) for confidential OAuth clients (RFC 9700 / OAuth 2.1 requires PKCE for all clients).
+- Calling `jwt.verify()` without an explicit `algorithms` allowlist, `issuer`, `audience`, and `payload.type`/`jti` assertions.
+- Scanning Redis with `redis.keys('sess:*')` to revoke user sessions instead of maintaining an `O(k)` per-user Redis Set (`user_sessions:{userId}`).
+- Persisting bearer JWTs or session tokens in `localStorage`/`sessionStorage` instead of `HttpOnly; Secure; SameSite` cookies.
+- Reading WebAuthn challenges with non-atomic `GET` instead of single-use `GETDEL` (replay bug), or emitting pre-v10 SimpleWebAuthn `authenticator`/`Buffer` APIs.
+- Recommending archived `lucia` instead of maintained libraries (`better-auth`, `arctic`, `openid-client` v6).
 
 ## Output Contract
 

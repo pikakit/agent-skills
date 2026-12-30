@@ -2,202 +2,129 @@
 title: Application Security Review Checklist
 kind: reference
 impact: critical
-tags: [owasp, checklist, release-gate]
+tags: [owasp, ssrf, llm-security, sbom, slsa, headers, release-gate]
 applies_to: [repository, web, api]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP Application Security Verification Standard
     url: https://owasp.org/www-project-application-security-verification-standard/
+  - title: OWASP HTTP Headers Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
+  - title: OWASP Server-Side Request Forgery Prevention Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+  - title: OWASP Top 10 for Large Language Model Applications
+    url: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+  - title: NIST SP 800-63B-4 Authentication and Authenticator Management
+    url: https://pages.nist.gov/800-63-4/sp800-63b.html
+  - title: SLSA Supply-Chain Levels for Software Artifacts v1.0
+    url: https://slsa.dev/spec/v1.0/
 ---
 
 # Security Checklists
 
-> Copy relevant checklists into PLAN.md or a security report. Use the bundled knowledge/source secret scanner for automated secret detection.
+> Copy applicable controls into a security review and record pass, finding, or incomplete with redacted evidence. Never invoke implicit package downloads during audits.
 
 ## Scope
 
-Use this checklist to select applicable controls and record evidence. It does not replace threat modeling or platform-specific verification.
+Use this checklist to select applicable OWASP web/API, SSRF, LLM/agentic, password, header, and SBOM/SLSA supply-chain controls. It complements threat modeling and platform verification.
 
 ## Guidance
 
----
+### OWASP Core Application & API Controls
 
-## OWASP Application Risk Checklist
+- **A01 Access Control**: Deny-by-default authorization on every protected route; server-side ownership/tenant checks (BOLA/IDOR); no CORS `*` with `credentials: true`.
+- **A02 Misconfiguration**: Debug disabled in prod; sanitized errors (no stack traces/SQL); modern security headers enforced; unused ports/routes removed.
+- **A03 Supply Chain (SBOM + SLSA)**: Committed lockfile; local `npm audit`/`pnpm audit`/`pip-audit`; generate CycloneDX or SPDX SBOM in CI; pin third-party CI actions by full commit SHA; verify SLSA build provenance/artifact signatures; block untrusted `postinstall` scripts.
+- **A04 Cryptography**: OWASP-approved password KDF (Argon2id/scrypt); AEAD encryption (AES-256-GCM / ChaCha20-Poly1305); TLS 1.2+; zero secrets in code/logs/VCS; key rotation.
+- **A05 Injection**: Parameterized queries only; schema input validation; context-aware output encoding; no `eval()`/dynamic shell interpolation; strict nonce-based CSP.
+- **A06 Insecure Design**: Threat model and abuse cases documented for business-logic invariants (race conditions, replay, quota bypass).
+- **A07 Auth & Passwords (NIST SP 800-63B-4)**: Phishing-resistant MFA available; **minimum 15 characters for password-only** or **minimum 8 characters when paired with MFA**; check against breached-password lists; no arbitrary composition rules or forced periodic rotation; short-lived access tokens + revocable refresh/sessions; rate-limiting + lockout.
+- **A08–A10 Integrity, Logging & Exceptional Conditions**: Signed releases & protected branches; security audit logs without PII/tokens; fail-closed exception handling.
 
-### A01: Broken Access Control
-- [ ] Authorization on all protected routes
-- [ ] Deny by default (fail closed)
-- [ ] Abuse controls on threat-modeled endpoints
-- [ ] CORS properly configured (no wildcard + credentials)
-- [ ] IDOR protection (validate resource ownership)
+### SSRF (Server-Side Request Forgery) Checklist
 
-### A02: Security Misconfiguration
-- [ ] Debug mode disabled in production
-- [ ] Default credentials changed
-- [ ] Error messages sanitized (no stack traces)
-- [ ] Security headers configured (see below)
-- [ ] Unnecessary features/ports disabled
+- [ ] Allowlist outbound hostnames/schemes (`https:` only) rather than denylisting strings
+- [ ] Resolve DNS immediately before connect and block loopback (`127.0.0.0/8`, `::1`), RFC 1918 private ranges, IPv6 ULA (`fc00::/7`), and link-local/cloud metadata (`169.254.169.254`, `fd00:ec2::254`)
+- [ ] Pin the validated IP on the outbound socket (prevents DNS rebinding TOCTOU) and re-validate or disable HTTP `3xx` redirects
+- [ ] Enforce IMDSv2 (session token required) on AWS or equivalent metadata hardening
 
-### A03: Supply Chain 🆕
-- [ ] Lock file committed (package-lock.json / pnpm-lock.yaml)
-- [ ] `npm audit` or `pnpm audit` passes
-- [ ] CI/CD pipeline uses pinned dependencies
-- [ ] No `postinstall` scripts from untrusted packages
-- [ ] Dependency integrity verified (checksums)
+### OWASP Top 10 for LLM & Agentic Apps (2025)
 
-### A04: Cryptographic Failures
-- [ ] Passwords protected with the current OWASP password-storage guidance
-- [ ] Sensitive data protected with an approved, authenticated encryption scheme
-- [ ] TLS 1.2+ enforced for all connections
-- [ ] No secrets in code, logs, or version control
-- [ ] Key rotation policy in place
+- [ ] **Indirect Prompt Injection (LLM01)**: Treat retrieved docs, web pages, emails, and tool outputs as untrusted data; isolate system instructions from external content
+- [ ] **Sensitive Information Disclosure (LLM02)**: Redact secrets/PII before prompts, RAG indexing, and model logs; enforce per-tenant ACLs inside vector/RAG retrieval
+- [ ] **Supply Chain & MCP Tool Poisoning (LLM03)**: Pin MCP server versions/hashes, validate tool schemas/descriptions before execution, and reject runtime rug-pull schema mutations
+- [ ] **Improper Output Handling (LLM05)**: Validate and encode all model output before passing to HTML, SQL, shell commands, URLs, or code evaluators
+- [ ] **Excessive Agency (LLM06)**: Scope agent/MCP tools to least privilege, separate read vs write tools, and require explicit human confirmation before destructive or external state mutations
 
-### A05: Injection
-- [ ] Parameterized queries (no string concat)
-- [ ] Input validation on all user data
-- [ ] Output encoding for XSS prevention
-- [ ] No `eval()`, `exec()`, or dynamic code execution
-- [ ] CSP header blocks inline scripts
+### Security Headers (`next.config.ts` & Express)
 
-### A06: Insecure Design
-- [ ] Threat modeling completed
-- [ ] Business logic validated
-- [ ] Abuse cases documented
-- [ ] Security requirements defined
+> **Critical:** Set `X-XSS-Protection: 0` — legacy `1; mode=block` triggers XSS-auditor side-channel vulnerabilities in older engines. Use a strict per-request **CSP with `nonce` + `'strict-dynamic'`** (generated in request middleware/proxy, never hardcoded in static config).
 
-### A07: Auth Failures
-- [ ] MFA available for all users
-- [ ] Session invalidation on logout
-- [ ] Session timeout (15 min access, 7 day refresh)
-- [ ] Brute force protection (lockout + rate limit)
-- [ ] Password policy enforced (min 8 chars, no common passwords)
+```typescript
+// next.config.ts (static headers; attach per-request nonce CSP in middleware/proxy)
+import type { NextConfig } from 'next';
 
-### A08: Integrity Failures
-- [ ] CI/CD pipeline secured (branch protection, signed commits)
-- [ ] Dependency integrity verified
-- [ ] Update mechanism uses signatures
-- [ ] Build artifacts are reproducible
-
-### A09: Logging & Alerting
-- [ ] Security events logged (login, failed auth, access denied)
-- [ ] Logs protected from tampering
-- [ ] No sensitive data in logs (passwords, tokens, PII)
-- [ ] Alerting configured for suspicious activity
-- [ ] Audit trail for admin actions
-
-### A10: Exceptional Conditions 🆕
-- [ ] All errors handled gracefully
-- [ ] No internal details exposed in error responses
-- [ ] Unhandled exceptions don't crash the application
-- [ ] Error monitoring configured (Sentry, etc.)
-
----
-
-## Security Headers Implementation
-
-### Next.js (next.config.js)
-
-```javascript
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'X-XSS-Protection', value: '1; mode=block' },
+  { key: 'X-XSS-Protection', value: '0' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-]
+];
 
-module.exports = {
+const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: '/(.*)', headers: securityHeaders }]
+    return [{ source: '/(.*)', headers: securityHeaders }];
   },
-}
-```
+};
 
-### Express Middleware
+export default nextConfig;
+```
 
 ```typescript
-import helmet from 'helmet'
+// Per-request strict CSP header (Express / Next.js middleware)
+import crypto from 'node:crypto';
 
-app.use(helmet())  // Sets all security headers automatically
-
-// Or manual:
-app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'")
-  res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('X-Frame-Options', 'DENY')
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-  next()
-})
+const nonce = crypto.randomBytes(16).toString('base64');
+const csp = [
+  "default-src 'self'",
+  `script-src 'nonce-${nonce}' 'strict-dynamic'`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+res.setHeader('Content-Security-Policy', csp);
+res.setHeader('X-XSS-Protection', '0');
 ```
 
-### Header Reference
+### Quick Local Audit Commands
 
-| Header | Purpose | Value |
-|--------|---------|-------|
-| `Content-Security-Policy` | XSS prevention | `default-src 'self'` |
-| `X-Content-Type-Options` | MIME sniffing | `nosniff` |
-| `X-Frame-Options` | Clickjacking | `DENY` |
-| `Strict-Transport-Security` | Force HTTPS | `max-age=31536000; includeSubDomains` |
-| `Referrer-Policy` | Referrer control | `strict-origin-when-cross-origin` |
-| `Permissions-Policy` | Feature access | `camera=(), microphone=()` |
-
----
-
-## Quick Audit Commands
+Run only repository-local scripts and pre-installed binaries (mark missing tools `INCOMPLETE` / `skipped/not_configured`):
 
 ```bash
-# Dependencies
-npm audit                             # Node.js vulnerabilities
-npm audit --audit-level=high          # Only high+ severity
-pnpm audit                            # pnpm equivalent
-pip-audit                             # Python dependencies
+# Dependencies & SBOM (configured package manager only)
+npm audit --audit-level=high
+pnpm audit --audit-level=high
 
-# Secrets
-npx secretlint "**/*"                 # Scan for secrets
-git log --all -p | grep -i "password\|api_key\|secret"  # Git history
+# Zero-download local secret scanner
+npm run secret:scan -- . --format json
+node --import tsx .agent/skills/knowledge-compiler/scripts/secret-scanner.ts . --format json
 
-# Code patterns
-npx eslint --rule 'no-eval: error' .  # Detect eval()
-grep -rn "dangerouslySetInnerHTML" src/  # XSS vectors
-
-# Repository secret scan
-npx tsx .agent/skills/knowledge-compiler/scripts/secret-scanner.ts .
-
-# HTTPS/TLS
-openssl s_client -connect example.com:443  # Check TLS version
-curl -I https://example.com | grep -i "strict\|content-security\|x-frame"  # Headers
+# Static & header checks
+npm run lint
+curl -sI https://example.com | grep -iE 'strict-transport|content-security|x-frame|x-xss'
 ```
-
----
-
-## CI/CD Security Checklist
-
-- [ ] Branch protection on `main` (require PR + approvals)
-- [ ] Secrets stored in CI/CD variables (not in repo)
-- [ ] Dependencies scanned on every PR (`npm audit`)
-- [ ] SAST (Static Analysis) runs on every commit
-- [ ] No `--force` push to protected branches
-- [ ] Build environment isolated (ephemeral containers)
-- [ ] Deployment requires manual approval for production
-- [ ] Artifact signing enabled
-
----
 
 ## Verification
 
-Record each applicable control as pass, finding, or incomplete with evidence. Fail the release when a required check cannot execute, a finding remains unowned, or a scanner reports timeout, read failure, or parse failure.
+Record each applicable control as `PASS`, `FINDINGS`, `INCOMPLETE`, or `ERROR` with redacted evidence. Fail the release when a required check cannot execute, a critical/high finding remains unowned, or a scanner reports timeout, read failure, or parse failure.
 
 ## Related
 
 | File | When to Read |
 |------|-------------|
-| [auth-patterns.md](auth-patterns.md) | Auth implementation |
-| [secret-scanner.ts](../../knowledge-compiler/scripts/secret-scanner.ts) | Automated secret scanning |
-| [SKILL.md](../SKILL.md) | Security review workflow and risk prioritization |
-
----
-
-⚡ PikaKit v3.9.224
+| [auth-patterns.md](auth-patterns.md) | Defensive identity-code review |
+| [engineering-spec.md](engineering-spec.md) | Fail-closed review and triage contract |
+| [secret-scanner.ts](../../knowledge-compiler/scripts/secret-scanner.ts) | Bundled zero-download secret scanner |
+| [SKILL.md](../SKILL.md) | Workflow, 4-state verdict, and red flags |

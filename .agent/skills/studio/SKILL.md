@@ -1,30 +1,29 @@
 ---
 name: studio
-description: >-
-  Searches validated design datasets and generates design-system recommendations. Use for palette, typography, chart, landing, icon, interface, or framework guidance. NOT for visual theory review or direct component implementation.
+description: Search validated design datasets for palette, typography, chart, and stack recommendations. Not for UI code or theory.
 metadata:
   id: studio
-  schema_version: "2.0.0"
+  schema_version: 2.0.0
   type: executable
   category: design
   risk_tier: high
-  version: "3.9.224"
+  version: 3.9.224
   author: pikakit
-  triggers: [studio design search, design dataset query, studio palette recommendation]
-  negative_triggers: [implement UI components, critique design theory]
-  coordinates_with: [design-system, ai-artist, tailwind-kit]
-  capabilities: [BM25 search, stack guidance, design recommendation]
+  triggers: [studio design search,design dataset query,studio palette recommendation]
+  negative_triggers: [implement UI components,critique design theory]
+  coordinates_with: [design-system,ai-artist,tailwind-kit]
+  capabilities: [BM25 search,stack guidance,design recommendation,data validation]
   entrypoints:
-    search: {script: .agent/skills/studio/scripts/search.ts, network: false}
-    validate-data: {script: .agent/skills/studio/scripts/validate_data.ts, network: false}
-  platforms: [node, windows, linux, macos]
-  last_reviewed: 2026-09-28
+    search: {script: .agent/skills/studio/scripts/search.ts,network: false,read_only: true,args_template: ["<query>",--root,"{project}",--format,json]}
+    validate-data: {script: .agent/skills/studio/scripts/validate_data.ts,network: false,read_only: true,args_template: [--root,"{project}",--format,json]}
+  platforms: [node,windows,linux,macos]
+  last_reviewed: 2026-12-30
   review_interval_days: 180
 ---
 
 # Studio
 
-Studio loads 24 strict CSV sources, ranks validated rows, and can compose a design-system recommendation. Data, schema, and configuration failures throw structured `StudioError` values; an empty result is valid only after a successful load.
+Studio loads 24 strict CSV sources using a zero-dependency RFC-4180 parser, ranks validated rows, and can compose a design-system recommendation. Data, schema, and configuration failures throw structured `StudioError` values; an empty result is valid only after a successful load.
 
 ## Workflow
 
@@ -37,17 +36,27 @@ Studio loads 24 strict CSV sources, ranks validated rows, and can compose a desi
 ## CLI
 
 ```bash
+# Maintainer / kit repo — search & design system
 npm run studio -- "fintech dashboard" --domain chart --json
 npm run studio -- "SaaS" --stack nextjs
 npm run studio -- "healthcare portal" --design-system --format markdown
+npm run studio -- "healthcare portal" --design-system --json --persist --output-dir <dir>
+
+# Maintainer / kit repo — validate CSV datasets
+npm run validate:data
+npm run validate:data -- --format json
+
+# Consumer repo fallback (zero external npm dependencies)
+node --import tsx .agent/skills/studio/scripts/search.ts "fintech dashboard" --domain product --json
+node --import tsx .agent/skills/studio/scripts/validate_data.ts --format json
 ```
 
-Supported options remain `--domain`, `--stack`, `--max-results`, `--json`, `--design-system`, `--project-name`, `--format`, `--persist`, `--page`, and `--output-dir`.
+Supported `search.ts` options: `--domain`, `--stack`, `--max-results`, `--json`, `--design-system`, `--project-name`, `--format`, `--persist`, `--page`, and `--output-dir`. Supported `validate_data.ts` options: `--format text|json`. Invalid CLI flags return exit code `2`.
 
 ## Boundaries
 
 - Studio recommends; it does not claim that a palette passes contrast checks or that generated UI has been tested.
-- Persistence writes only the requested design-system output directory.
+- Persistence sanitizes project/page slugs and refuses path traversal outside `--output-dir`.
 - Cache clear/stats and search use one process-local singleton. Failed loads are never cached.
 
 ## Release Gate

@@ -1,193 +1,72 @@
 ---
-title: Node.js Runtime and Modules
+title: Node.js 22/24 Runtime, ESM, Import Attributes, and Native TypeScript
+summary: "Use ESM with node: prefixes, Import Attributes (with { type: 'json' }), import.meta.dirname, Node 22.18+/24 unflagged native TypeScript with erasableSyntaxOnly, and built-in fetch/WebSocket/AbortSignal."
 kind: reference
 impact: high
-tags: [nodejs, esm, commonjs]
+tags: [nodejs, esm, import-attributes, typescript]
 applies_to: [nodejs]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Node.js ECMAScript Modules
+  - title: Node.js ECMAScript Modules Documentation
     url: https://nodejs.org/api/esm.html
-  - title: Node.js TypeScript Support
+  - title: Node.js TypeScript Support Documentation
     url: https://nodejs.org/api/typescript.html
+  - title: Node.js Global Objects Documentation
+    url: https://nodejs.org/api/globals.html
 ---
 
-# Runtime & Module System
-
-> Use ESM for new projects. Use `node:` prefixes. Match TypeScript execution to the supported Node release.
-
-## Scope
-
-Apply to supported Node versions, package module type, ESM/CommonJS interop, built-in imports, and native TypeScript constraints.
+# Node.js 22/24 Runtime, ESM, Import Attributes, and Native TypeScript
 
 ## Guidance
 
----
+### 1. ESM, `node:` Built-In Specifiers, and Built-In Web APIs
 
-## Runtime Selection
+Default all new services and libraries to ESM (`"type": "module"` in `package.json`) on Node 22/24 LTS.
 
-| Runtime | Best For | TypeScript | Package Manager |
-|---------|----------|-----------|----------------|
-| **Node.js** | General purpose, largest ecosystem | Built-in type stripping where supported, or a project toolchain | npm/pnpm/yarn |
-| **Bun** | Performance, scripts, built-in bundler | Native | bun |
-| **Deno** | Security-first, built-in TypeScript | Native | deno/npm |
+- Always import built-ins with explicit `node:` specifiers (`node:fs/promises`, `node:path`, `node:http`, `node:test`) to prevent package-name shadowing and clarify runtime dependencies.
+- Use Node's built-in `fetch`, `WebSocket`, `AbortSignal.timeout()`, `AbortSignal.any()`, `crypto.subtle`, and `structuredClone` rather than adding legacy polyfills (`node-fetch`, `axios` when not needed, `ws` client).
 
-**Default recommendation:** Use an actively supported Node LTS that satisfies the package engine, dependencies, and deployment platform. Keep the CI version matrix aligned with production.
+### 2. Import Attributes (`with`, Not Deprecated `assert`) and `import.meta.dirname`
 
----
+Node 22 removed the legacy `assert { type: 'json' }` syntax in favor of standard **Import Attributes**:
 
-## Module System Decision
+```typescript
+// Standard Import Attributes (Node 22/24+)
+import pkg from './package.json' with { type: 'json' };
 
-| Factor | ESM (`import/export`) | CJS (`require/module.exports`) |
-|--------|----------------------|-------------------------------|
-| **Standard** | Modern (ECMAScript) | Legacy (Node.js original) |
-| **Tree-shaking** | ✅ Yes | ❌ No |
-| **Top-level await** | ✅ Yes | ❌ No |
-| **New projects** | ✅ Use this | ❌ Avoid |
-| **Existing codebases** | Migrate gradually | Keep if migration cost high |
-
-### ESM Setup
-
-```json
-// package.json
-{
-  "type": "module"
-}
+// Native ESM directory/file paths (Node 20.11+, 22, 24 — no fileURLToPath boilerplate)
+import { join } from 'node:path';
+const configPath = join(import.meta.dirname, 'config.json');
+const currentFile = import.meta.filename;
 ```
 
+### 3. Native TypeScript Type Stripping (Node 22.18+ / Node 24)
+
+Node 22.18+ and Node 24 execute `.ts` files directly by stripping type annotations without flags. Because stripping performs **no type checking** and **no syntax emit**:
+- Enable `"erasableSyntaxOnly": true` (TypeScript 5.8+) and `"rewriteRelativeImportExtensions"` / explicit `.ts` or `.js` imports as appropriate in `tsconfig.json`.
+- Avoid non-erasable TypeScript constructs (`enum`, `namespace` with runtime code, constructor parameter properties `constructor(private repo: Repo)`) when running directly on Node's native stripper—prefer `as const` objects/unions and explicit class fields.
+- Always run `tsc --noEmit` in CI—type stripping skips type verification at runtime.
+
 ```json
-// tsconfig.json
 {
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "target": "ES2022",
-    "outDir": "dist",
+    "target": "ES2024",
     "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true
   }
 }
 ```
 
----
+### 4. Anti-Patterns
 
-## Native TypeScript
-
-```bash
-# Run erasable TypeScript directly on a supporting Node release
-node src/app.ts
-
-# With type-checking (slower, for CI)
-npx tsx src/app.ts
-```
-
-Verify the exact syntax and version constraints in the Node.js TypeScript documentation. Built-in type stripping does not type-check code and does not transform every TypeScript feature.
-
-**When to use native TS:**
-- Scripts and CLIs
-- Simple APIs
-- Development
-
-**When to use a build step:**
-- Production (compiled JS is faster to start)
-- Complex projects with path aliases
-- When you need decorators (NestJS)
-
----
-
-## `node:` Prefix (Always Use)
-
-```typescript
-// ❌ Ambiguous — is this npm package or built-in?
-import { readFile } from 'fs/promises'
-import { join } from 'path'
-
-// ✅ Clear — this is a Node.js built-in
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { Worker } from 'node:worker_threads'
-import { createServer } from 'node:http'
-```
-
-**Why?** Prevents name conflicts with npm packages. Makes imports instantly recognizable.
-
----
-
-## Interop Gotchas
-
-### Importing CJS from ESM
-
-```typescript
-// ✅ Default imports usually work
-import express from 'express' // CJS library
-
-// ⚠️ Named imports may fail
-import { Router } from 'express' // May error in some setups
-
-// ✅ Safe alternative
-import express from 'express'
-const { Router } = express
-```
-
-### `__dirname` / `__filename` in ESM
-
-```typescript
-// ❌ Not available in ESM
-console.log(__dirname) // ReferenceError
-
-// ✅ ESM equivalent
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-// Or use import.meta directly (Node.js 21+)
-const configPath = new URL('./config.json', import.meta.url)
-```
-
-### `require()` in ESM
-
-```typescript
-// ❌ Not available in ESM
-const pkg = require('./package.json')
-
-// ✅ Use createRequire or import assertion
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
-const pkg = require('./package.json')
-
-// ✅ Or import with assertion (Node.js 22+)
-import pkg from './package.json' with { type: 'json' }
-```
-
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| Start new projects with CJS | Use ESM (`"type": "module"`) |
-| Import built-ins without `node:` | Always `import from 'node:fs'` |
-| Mix ESM and CJS in same package | Pick one, migrate fully |
-| Use `__dirname` in ESM | Use `import.meta.url` |
-| Skip tsconfig `"strict": true` | Always enable strict mode |
-
----
-
-## Verification
-
-Test clean install, typecheck, package exports, direct execution, tests, and built output on every supported Node version. Verify ESM/CommonJS interop from an actual consumer package and keep a rollback-compatible build artifact.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [framework-selection.md](framework-selection.md) | Framework TypeScript support |
-| [async-patterns.md](async-patterns.md) | node: built-in async APIs |
-| [testing-strategy.md](testing-strategy.md) | node:test built-in runner |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| `import pkg from './package.json' assert { type: 'json' }` | `import pkg from './package.json' with { type: 'json' }` |
+| `import fs from 'fs'` | `import { readFile } from 'node:fs/promises'` |
+| `__dirname` / manual `fileURLToPath` on Node 22+ | `import.meta.dirname` and `import.meta.filename` |
+| `enum` / parameter properties with native TS stripping | `as const` unions + `"erasableSyntaxOnly": true` |
+| Treat `node app.ts` as a typecheck | Run `tsc --noEmit` in CI alongside tests |

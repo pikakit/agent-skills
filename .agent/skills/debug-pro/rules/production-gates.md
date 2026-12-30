@@ -8,7 +8,7 @@
   - "release-gate"
 "applies_to":
   - "cross-platform"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
   - "title": "Official verification guidance"
     "url": "https://nodejs.org/en/learn/getting-started/debugging"
@@ -18,21 +18,24 @@
 
 ## Preconditions
 
-- Confirm the target platform and dependency versions from the repository.
-- Capture a reproducible baseline and define observable acceptance criteria.
-- Identify a recoverable rollback point before changing code or configuration.
+- Confirm the target platform, dependency versions, and verbatim reproduction from the repository.
+- Capture the failing baseline (Red state) and define observable acceptance criteria before editing.
+- Establish ownership boundaries so unrelated user edits remain untouched throughout diagnosis and repair.
 
 ## Procedure
 
-1. Apply the smallest change that satisfies the documented requirement.
-2. Exercise the affected success and failure paths with the narrowest reliable check.
-3. Run the repository typecheck, tests, and policy checks that cover the changed surface.
-4. Inspect diagnostics for redacted, actionable evidence; a missing or failed checker is not success.
+1. Trace the causal producer and apply the smallest diff that resolves the root cause without weakening assertions or introducing silent fallbacks.
+2. Run fast inner-loop checks targeting the failing reproduction (Red→Green proof) and affected boundary cases, capping repair loops at `max_iterations: 3` with a fresh falsifiable hypothesis or diagnostic delta on each retry.
+3. Stop immediately (circuit breaker) if the identical error fingerprint recurs twice without root-cause progress or a repair introduces out-of-scope regressions.
+4. Run outer-loop repository typecheck, tests, and applicable policy/security checks covering the changed surface, reporting exact 5-state outcomes (`passed`, `failed`, `skipped`, `error`, `timeout`); a missing required checker or error is exit `2`, never a pass.
 
 ## Rollback
 
-Restore the recorded baseline when a required check errors, the result is inconclusive, or a new regression appears. Re-run the baseline check after restoration.
+Follow v5 honest, ownership-scoped rollback semantics:
+
+- **Transactional Executables:** Automatic byte-exact rollback applies only to executables that capture owned pre-write snapshots (such as `problem-checker --fix`).
+- **Manual Source Edits:** Never run destructive repository-wide Git reset, clean, or restore. Preserve all unrelated user changes and leave failed diffs inspectable for targeted repair or explicit user decision.
 
 ## Exit Gate
 
-Finish only when required checks execute and pass, acceptance behavior is reproduced, rollback remains available, and residual risks are reported explicitly.
+Finish only when required inner-loop and outer-loop checks execute and pass under fresh output, Red→Green recovery is reproduced, zero out-of-scope regressions remain, and skipped checks plus residual risks are reported explicitly.

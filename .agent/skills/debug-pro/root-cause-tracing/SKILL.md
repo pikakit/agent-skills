@@ -14,39 +14,66 @@ metadata:
   coordinates_with: ["debug-pro","test-architect","observability"]
   capabilities: ["trace data and control flow","isolate the earliest invariant violation","verify the causal fix"]
   platforms: ["cross-platform"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
 # Root Cause Tracing
 
-## Operating contract
+Trace failures backward through the call and data chain to the earliest bad state transition—then fix the producer, never just the downstream crash site.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Precondition & Trigger
 
-## Workflow
+Require a reproducible symptom first (if none exists, start in [../SKILL.md](../SKILL.md) Phase 1). Use backward tracing when failures erupt deep inside utilities/I/O, stack traces span multiple layers, or tests pollute shared files/state.
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+## Backward Tracing Protocol
 
-## Capabilities
+```text
+Symptom -> Immediate Cause -> Direct Caller -> Upstream Producer -> Original Trigger (Fix Here)
+```
 
-- trace data and control flow
-- isolate the earliest invariant violation
-- verify the causal fix
+1. **Pin the symptom**: capture exact error, bad value, and `file:line`.
+2. **Find immediate cause**: inspect the operation executing with invalid state (e.g., `execFile('git', ['init'], { cwd: '' })` defaulting to `process.cwd()`).
+3. **Walk one frame up**: identify the direct caller and where the bad argument or state came from.
+4. **Keep stepping upstream**: follow callers, factories, lifecycle hooks, and async boundaries to the **first** point valid state turned invalid (e.g., reading `context.tempDir` before `beforeEach` ran).
+5. **Fix at the origin**: make the trigger fail fast or initialize safely, then harden downstream layers with [../defense-in-depth/SKILL.md](../defense-in-depth/SKILL.md).
 
-## Safety and quality gates
+## Instrumentation Rules
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+When static inspection stalls across async boundaries or test runners, add temporary pre-execution probes:
 
-## References
+```typescript
+console.error('TRACE target-op', {
+  targetDir, cwd: process.cwd(), nodeEnv: process.env.NODE_ENV, stack: new Error().stack,
+});
+```
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://nodejs.org/en/learn/getting-started/debugging).
+- **Log before the operation**: after a crash or side effect, crucial state may be overwritten.
+- **Use `console.error` in tests**: application loggers are frequently suppressed or mocked by runners.
+- **Redact & clean up**: strip secrets/PII from trace payloads and remove temporary probes before completion.
+
+## Isolating Test Pollution (`find-polluter.ts` / `find-polluter.sh`)
+
+To pinpoint which test creates unwanted files or directories during a suite run, bisect sequentially with the cross-platform TypeScript runner [scripts/find-polluter.ts](scripts/find-polluter.ts) (Windows, macOS, Linux; zero external dependencies):
+
+```bash
+node --import tsx .agent/skills/debug-pro/root-cause-tracing/scripts/find-polluter.ts '<unwanted-path>' '<test-glob-or-files>'
+# Example:
+node --import tsx .agent/skills/debug-pro/root-cause-tracing/scripts/find-polluter.ts '.git' 'src/**/*.test.ts'
+```
+
+On POSIX/Git Bash shells, [find-polluter.sh](find-polluter.sh) provides the bash equivalent (`./find-polluter.sh '<unwanted-path>' '<test-glob-pattern>'`). Both run matched test files one by one and stop at the first file that produces `<unwanted-path>`. Mirror the same one-by-one loop with a state check for in-memory or DB pollution.
+
+## Anti-Patterns
+
+- Adding `if (!x) return;` at the leaf function while upstream callers keep emitting corrupt state.
+- Stopping at the first plausible caller without proving the original bad transition.
+
+## Related Resources
+
+- [scripts/find-polluter.ts](scripts/find-polluter.ts) — Cross-platform Node/TypeScript sequential test bisection runner.
+- [find-polluter.sh](find-polluter.sh) — Bash sequential test bisection script for POSIX shells.
+- [../defense-in-depth/SKILL.md](../defense-in-depth/SKILL.md) — Layer validation after fixing the source.
+- [../verification-before-completion/SKILL.md](../verification-before-completion/SKILL.md) — Verify the causal fix with Red-Green proof.
+- [../SKILL.md](../SKILL.md) — Parent 4-phase debugging workflow.
+- [../rules/production-gates.md](../rules/production-gates.md) — Rollback and verification gates.

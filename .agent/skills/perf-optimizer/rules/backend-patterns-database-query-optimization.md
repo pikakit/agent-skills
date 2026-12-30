@@ -7,10 +7,10 @@
 "applies_to":
   - "web"
   - "node"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://web.dev/articles/vitals"
-    "title": "Official documentation"
+  - "url": "https://www.postgresql.org/docs/current/using-explain.html"
+    "title": "PostgreSQL Using EXPLAIN"
 ---
 
 # Backend Patterns: Database Query Optimization

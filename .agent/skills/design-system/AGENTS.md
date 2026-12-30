@@ -1,42 +1,27 @@
 # Design System Agent Rules
 
-> Generated from 30 source rules for design-system v4.0.0. Do not edit directly.
+> Generated from 10 source rules for design-system v4.0.0. Do not edit directly.
 
 ## Mandatory Rules
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Animation Guide: Duration Principles through 5. Page Transitions Principles](references/AGENTS.full.md#rule-animation-guide-1-duration-principles) | Capture the baseline, target environment, acceptance criteria, and rollback point. |
-| high | process | [Animation Guide: Scroll Animation Principles through Related](references/AGENTS.full.md#rule-animation-guide-6-scroll-animation-principles-2) | Capture the baseline, target environment, acceptance criteria, and rollback point. |
-| high | reference | [Color System: Color Theory Fundamentals through 3. Color Psychology - Meaning & Selection](references/AGENTS.full.md#rule-color-system-1-color-theory-fundamentals) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Color System: Palette Generation Principles through 8. Color Selection Checklist](references/AGENTS.full.md#rule-color-system-4-palette-generation-principles-2) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Color System: Anti-Patterns to Avoid through Related](references/AGENTS.full.md#rule-color-system-9-anti-patterns-to-avoid-3) | Apply only to the declared platforms and repository-confirmed versions. |
-| standard | reference | [Dominant colors with sharp accents outperform timid, evenly-distributed palettes.](references/AGENTS.full.md#rule-color-systems) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| high | decision | [Decision Trees: Color Selection Decision Tree through 4. Typography Decision Tree](references/AGENTS.full.md#rule-decision-trees-3-color-selection-decision-tree-2) | Context-based design THINKING, not fixed solutions. |
-| high | decision | [Decision Trees: E-commerce Guidelines {#e-commerce} through 6. SaaS Dashboard Guidelines {#saas}](references/AGENTS.full.md#rule-decision-trees-5-e-commerce-guidelines-e-commerce-3) | Context-based design THINKING, not fixed solutions. |
-| high | decision | [Decision Trees: Landing Page Guidelines {#landing-page}](references/AGENTS.full.md#rule-decision-trees-7-landing-page-guidelines-landing-page-4) | Context-based design THINKING, not fixed solutions. |
-| high | decision | [Decision Trees: Portfolio Guidelines {#portfolio} through Related](references/AGENTS.full.md#rule-decision-trees-8-portfolio-guidelines-portfolio-5) | Context-based design THINKING, not fixed solutions. |
-| high | decision | [Decision Trees: How to Use This File through 2. Audience Decision Tree](references/AGENTS.full.md#rule-decision-trees-how-to-use-this-file) | Context-based design THINKING, not fixed solutions. |
-| standard | reference | [Design Extraction from Screenshots](references/AGENTS.full.md#rule-design-extraction) | Apply this guidance only to the declared platforms and repository-confirmed versions. |
-| standard | reference | [One orchestrated animation > many scattered micro-interactions.](references/AGENTS.full.md#rule-motion-design) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| high | reference | [Motion Graphics: Lottie Animations through 4. 3D CSS Transforms](references/AGENTS.full.md#rule-motion-graphics-1-lottie-animations) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Motion Graphics: Particle Effects through 10. Quick Reference](references/AGENTS.full.md#rule-motion-graphics-5-particle-effects-2) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Motion Graphics: Related](references/AGENTS.full.md#rule-motion-graphics-related-3) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | process | [Production verification gates](references/AGENTS.full.md#rule-production-gates) | - Confirm the target platform and dependency versions from the repository. |
-| standard | reference | [Break the grid. Create unexpected layouts.](references/AGENTS.full.md#rule-spatial-composition) | Apply this guidance only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Typography System: Modular Scale Principles through 4. Line Length Principles](references/AGENTS.full.md#rule-typography-system-1-modular-scale-principles) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Typography System: Responsive Typography Principles through 10. Typography Selection Checklist](references/AGENTS.full.md#rule-typography-system-5-responsive-typography-principles-2) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Typography System: Related](references/AGENTS.full.md#rule-typography-system-related-3) | Apply only to the declared platforms and repository-confirmed versions. |
-| standard | reference | [Typography for Distinctive Design](references/AGENTS.full.md#rule-typography) | This reference applies only to the platforms declared in metadata and the versions confirmed in the target repository. |
-| high | reference | [Ux Psychology: Core UX Laws](references/AGENTS.full.md#rule-ux-psychology-1-core-ux-laws) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Ux Psychology: Emotional Design (Don Norman)](references/AGENTS.full.md#rule-ux-psychology-2-emotional-design-don-norman-2) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Ux Psychology: Trust Building System through 4. Cognitive Load Management](references/AGENTS.full.md#rule-ux-psychology-3-trust-building-system-3) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Ux Psychology: Persuasive Design (Ethical) through 7. Emotion Color Mapping](references/AGENTS.full.md#rule-ux-psychology-5-persuasive-design-ethical-4) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Ux Psychology: Psychology Checklist through Related](references/AGENTS.full.md#rule-ux-psychology-8-psychology-checklist-5) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Visual Effects: Glassmorphism Principles through 4. Gradient Principles](references/AGENTS.full.md#rule-visual-effects-1-glassmorphism-principles) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Visual Effects: Border Effects Principles through 10. Effect Selection Checklist](references/AGENTS.full.md#rule-visual-effects-5-border-effects-principles-2) | Apply only to the declared platforms and repository-confirmed versions. |
-| high | reference | [Visual Effects: Related](references/AGENTS.full.md#rule-visual-effects-related-3) | Apply only to the declared platforms and repository-confirmed versions. |
+| critical | reference | [Enforce Keyboard Focus Rings, Semantic Landmarks, and ux-audit](rules/accessibility-and-focus-rings.md) | Preserve >=3:1 :focus-visible outlines, prefer native semantic HTML over ARIA, label icon-only buttons, trap/restore modal focus, and run ux-audit alongside rendered accessibility checks. |
+| critical | reference | [Build Accessible Color Systems, OKLCH Palettes, and Dark Mode](rules/color-systems-and-contrast.md) | Build perceptually uniform OKLCH palettes using dominant/neutral/accent proportions, enforce WCAG 2.2 contrast ratios, adapt dark-mode surfaces and saturation, and avoid color-only state cues. |
+| high | reference | [Design Compositor-Only Motion and Reduced-Motion Fallbacks](rules/motion-and-reduced-motion.md) | Use restrained, purpose-driven animations (150-300ms) restricted to GPU-composited transform and opacity, native CSS scroll-timeline where suitable, and mandatory prefers-reduced-motion fallbacks. |
+| high | reference | [Structure 3-Tier Design Tokens and Visual Spec Extraction](rules/token-architecture-and-extraction.md) | Organize design tokens across primitive, semantic, and scoped component tiers with full theme parity, and extract reference screenshots systematically into tokens before coding. |
+
+## Reference & Stack-Specific Rules
+
+| Impact | Kind | Rule | Requirement |
+|---|---|---|---|
+| standard | decision | [Adapt Visual Density and Hierarchy by Product Domain](rules/domain-design-patterns.md) | Select density, color temperature, typography scale, and layout structure to fit the product domain (SaaS dashboard, e-commerce, landing page, developer tool, or editorial) rather than applying one ge |
+| standard | reference | [Architect Spatial Composition, Spacing Grids, and Container Queries](rules/spatial-composition-and-layout.md) | Anchor layouts to a 4px/8px spacing rhythm, combine CSS Grid macro-structures with @container queries for portable components, and balance intentional visual hierarchy with whitespace. |
+| standard | reference | [Specify Complete Component States, Usable Forms, and Ethical Trust](rules/trust-forms-and-states.md) | Define all interactive and async states for every component, build accessible forms with visible labels and actionable inline validation, and communicate trust transparently without dark patterns. |
+| standard | reference | [Establish Modular Typography Scales, Fluid Sizing, and Reading Rhythm](rules/typography-scale-and-rhythm.md) | Pair <=2 intentional typefaces with a modular scale, zoom-safe fluid clamp() sizing, 45-75ch body measure, role-specific line-height, variable WOFF2 loading, and tabular numerals. |
+| standard | reference | [Apply UX Laws and Minimize Extraneous Cognitive Load](rules/ux-laws-and-cognitive-load.md) | Reduce decision friction using Hick's Law, Fitts's Law, chunking, Von Restorff CTA isolation, Serial Position ordering, and Jakob's Law while removing extraneous visual noise. |
+| standard | reference | [Apply Visual Elevation, Glassmorphism, and Surface Restraint](rules/visual-effects-and-surfaces.md) | Communicate depth with subtle layered shadows in light mode and tonal elevation in dark mode, apply backdrop-filter glass sparingly with contrast guarantees, and avoid low-contrast neomorphism. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

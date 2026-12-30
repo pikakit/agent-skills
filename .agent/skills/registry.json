@@ -53,6 +53,29 @@
       ]
     },
     {
+      "name": "ai-engineering",
+      "category": "agentic",
+      "triggers": [
+        "build an LLM or AI agent feature",
+        "structured outputs",
+        "hybrid RAG",
+        "LLM evals",
+        "prompt injection"
+      ],
+      "coordinates_with": [
+        "mcp-builder",
+        "context-engineering",
+        "security-scanner",
+        "test-architect"
+      ],
+      "success_metrics": "strict schema decoding, bounded tool loops, eval regression gates pass",
+      "access_level": "domain",
+      "negative_triggers": [
+        "Midjourney or Flux image prompts",
+        "standalone MCP server protocol layer"
+      ]
+    },
+    {
       "name": "api-architect",
       "category": "architecture",
       "triggers": [
@@ -169,6 +192,51 @@
       "negative_triggers": [
         "git operations",
         "Vercel deploy"
+      ]
+    },
+    {
+      "name": "cloudflare-deploy",
+      "category": "devops",
+      "triggers": [
+        "deploy to Cloudflare Workers",
+        "deploy to Cloudflare Pages",
+        "run wrangler deploy or rollback",
+        "apply Cloudflare D1 migrations before release"
+      ],
+      "coordinates_with": [
+        "cicd-pipeline",
+        "security-scanner",
+        "data-modeler"
+      ],
+      "success_metrics": "Wrangler deployment verified, bindings aligned, rollback target recorded",
+      "access_level": "domain",
+      "negative_triggers": [
+        "deploy to Vercel",
+        "configure Kubernetes GitOps",
+        "design a generic CI pipeline without Cloudflare"
+      ]
+    },
+    {
+      "name": "cloudflare-workers",
+      "category": "backend",
+      "triggers": [
+        "Cloudflare Worker API",
+        "Durable Objects SQLite WebSockets",
+        "Cloudflare D1 batch",
+        "KV R2 Queues"
+      ],
+      "coordinates_with": [
+        "cloudflare-deploy",
+        "api-architect",
+        "data-modeler",
+        "security-scanner"
+      ],
+      "success_metrics": "isolate-safe workerd runtime, wrangler-audit clean",
+      "access_level": "domain",
+      "negative_triggers": [
+        "deploy Cloudflare release only",
+        "Express Node.js server",
+        "Kubernetes clusters"
       ]
     },
     {
@@ -558,6 +626,28 @@
       ]
     },
     {
+      "name": "knowledge-compiler",
+      "category": "core",
+      "triggers": [
+        "compile",
+        "knowledge",
+        "wiki",
+        "ingest",
+        "lessons",
+        "tribal knowledge"
+      ],
+      "coordinates_with": [
+        "skill-generator",
+        "knowledge-linter"
+      ],
+      "success_metrics": "signals compiled, articles cross-linked, wiki indexed",
+      "access_level": "universal",
+      "negative_triggers": [
+        "pattern matching",
+        "skill generation"
+      ]
+    },
+    {
       "name": "knowledge-graph",
       "category": "architecture",
       "triggers": [
@@ -578,6 +668,26 @@
       "negative_triggers": [
         "simple text search",
         "code implementation"
+      ]
+    },
+    {
+      "name": "knowledge-linter",
+      "category": "core",
+      "triggers": [
+        "knowledge health",
+        "check wiki",
+        "lint knowledge",
+        "stale knowledge",
+        "wiki health"
+      ],
+      "coordinates_with": [
+        "knowledge-compiler"
+      ],
+      "success_metrics": "health report generated, issues detected, score calculated",
+      "access_level": "universal",
+      "negative_triggers": [
+        "compiling knowledge",
+        "ingesting signals"
       ]
     },
     {
@@ -1010,6 +1120,26 @@
       ]
     },
     {
+      "name": "skill-generator",
+      "category": "core",
+      "triggers": [
+        "generate skill",
+        "create skill",
+        "skill from patterns",
+        "pattern threshold"
+      ],
+      "coordinates_with": [
+        "knowledge-compiler",
+        "knowledge-linter"
+      ],
+      "success_metrics": "skill generated, SKILL.md valid, registered in index",
+      "access_level": "domain",
+      "negative_triggers": [
+        "learning patterns",
+        "storing patterns"
+      ]
+    },
+    {
       "name": "smart-router",
       "category": "core",
       "triggers": [
@@ -1153,68 +1283,6 @@
       "negative_triggers": [
         "other platforms",
         "GitOps"
-      ]
-    },
-    {
-      "name": "knowledge-compiler",
-      "category": "core",
-      "triggers": [
-        "compile",
-        "knowledge",
-        "wiki",
-        "ingest",
-        "lessons",
-        "tribal knowledge"
-      ],
-      "coordinates_with": [
-        "skill-generator",
-        "knowledge-linter"
-      ],
-      "success_metrics": "signals compiled, articles cross-linked, wiki indexed",
-      "access_level": "universal",
-      "negative_triggers": [
-        "pattern matching",
-        "skill generation"
-      ]
-    },
-    {
-      "name": "knowledge-linter",
-      "category": "core",
-      "triggers": [
-        "knowledge health",
-        "check wiki",
-        "lint knowledge",
-        "stale knowledge",
-        "wiki health"
-      ],
-      "coordinates_with": [
-        "knowledge-compiler"
-      ],
-      "success_metrics": "health report generated, issues detected, score calculated",
-      "access_level": "universal",
-      "negative_triggers": [
-        "compiling knowledge",
-        "ingesting signals"
-      ]
-    },
-    {
-      "name": "skill-generator",
-      "category": "core",
-      "triggers": [
-        "generate skill",
-        "create skill",
-        "skill from patterns",
-        "pattern threshold"
-      ],
-      "coordinates_with": [
-        "knowledge-compiler",
-        "knowledge-linter"
-      ],
-      "success_metrics": "skill generated, SKILL.md valid, registered in index",
-      "access_level": "domain",
-      "negative_triggers": [
-        "learning patterns",
-        "storing patterns"
       ]
     }
   ]

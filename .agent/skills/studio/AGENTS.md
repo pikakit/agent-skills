@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Studio data and recommendation release gate](references/AGENTS.full.md#rule-engineering-spec) | - Keep the 24-file data manifest, expected row counts, and all `CSV_CONFIG` columns explicit. |
+| high | process | [Studio data and recommendation release gate](rules/engineering-spec.md) | Parse every CSV in strict mode and reject duplicate/empty headers, wrong column widths, missing configured columns, or row-count drift. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

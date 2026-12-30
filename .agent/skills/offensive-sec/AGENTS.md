@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| critical | process | [Authorized Security Assessment Process](references/AGENTS.full.md#rule-engineering-spec) | Obtain written authorization that identifies system owners, exact targets, permitted techniques, test window, source addresses, data-handling rules, exclusions, emergency contacts, stop conditions, an |
+| critical | process | [Authorized Security Assessment Process](rules/engineering-spec.md) | Enforce written rules of engagement, ATT&CK-mapped least-disruptive hypotheses, redacted evidence chains, immediate stop-on-drift controls, and owner-verified cleanup before closing any offensive enga |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

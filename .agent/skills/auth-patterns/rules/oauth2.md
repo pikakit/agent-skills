@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [oauth2, oidc, pkce]
 applies_to: [web, mobile, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: RFC 9700 OAuth 2.0 Security Best Current Practice
     url: https://www.rfc-editor.org/rfc/rfc9700
@@ -14,39 +14,39 @@ sources:
 
 # OAuth 2.0 & OpenID Connect
 
-> Third-party login, SSO, and delegated authorization.
+> Delegated authorization and federated identity following RFC 9700 / OAuth 2.1 security baselines.
 
 ## Scope
 
-Apply to OAuth authorization, OpenID Connect authentication, PKCE, redirects, state/nonce, scopes, and token exchange.
+Apply to OAuth authorization, OpenID Connect authentication, mandatory PKCE, exact redirect matching, `state`/`nonce` validation, scopes, and token exchange.
 
 ## Guidance
 
----
+### Authorization Code + PKCE (Mandatory for ALL Clients)
 
-## OAuth 2.0 Flows
+Per **RFC 9700** and **OAuth 2.1**, Authorization Code with PKCE (`S256`) is mandatory for **every** client — both public (SPA/mobile) and confidential (server-side) clients — to prevent authorization code injection and interception.
 
-### Authorization Code + PKCE (Recommended for SPA/Mobile)
-
-```
-1. Client generates code_verifier (random 43-128 chars)
-2. Client creates code_challenge = SHA256(code_verifier)
-3. Redirect to auth server with code_challenge
-4. User authenticates → redirect back with auth code
-5. Client exchanges code + code_verifier for tokens
+```text
+1. Client generates high-entropy code_verifier (32 random bytes, base64url)
+2. Client computes code_challenge = BASE64URL(SHA256(code_verifier))
+3. Redirect to authorization endpoint with code_challenge, code_challenge_method=S256, state, and OIDC nonce
+4. Authorization server authenticates user -> redirects to exact registered redirect_uri with code + state
+5. Client verifies state, exchanges code + code_verifier (+ client auth if confidential) for tokens
 ```
 
 ```typescript
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
-// Generate PKCE pair
+// Generate PKCE pair, CSRF state, and OIDC replay nonce
 const codeVerifier = crypto.randomBytes(32).toString('base64url');
 const codeChallenge = crypto
   .createHash('sha256')
   .update(codeVerifier)
   .digest('base64url');
+const state = crypto.randomBytes(16).toString('base64url');
+const nonce = crypto.randomBytes(16).toString('base64url');
 
-// Authorization URL
+// Store codeVerifier, state, and nonce in an HttpOnly, SameSite=Lax server/encrypted cookie (5-10 min TTL)
 const authUrl = new URL('https://auth.example.com/authorize');
 authUrl.searchParams.set('response_type', 'code');
 authUrl.searchParams.set('client_id', CLIENT_ID);
@@ -54,96 +54,60 @@ authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
 authUrl.searchParams.set('scope', 'openid profile email');
 authUrl.searchParams.set('code_challenge', codeChallenge);
 authUrl.searchParams.set('code_challenge_method', 'S256');
-authUrl.searchParams.set('state', crypto.randomBytes(16).toString('hex'));
+authUrl.searchParams.set('state', state);
+authUrl.searchParams.set('nonce', nonce);
 ```
 
 ### Flow Selection Guide
 
-| Flow | Best For | PKCE? |
-|------|----------|-------|
-| Authorization Code + PKCE | SPA, Mobile, Server | ✅ Always |
-| Client Credentials | Machine-to-machine | N/A |
-| Device Code | TV, CLI, IoT | N/A |
-| ~~Implicit~~ | **DEPRECATED** — never use | ❌ |
-| ~~Password~~ | **DEPRECATED** — never use | ❌ |
+| Flow | Best For | PKCE (`S256`) |
+|------|----------|---------------|
+| Authorization Code + PKCE | SPA, Mobile, Server/BFF (all interactive clients) | Mandatory (public & confidential) |
+| Client Credentials | Machine-to-machine backend calls | N/A |
+| Device Authorization Grant | TV, CLI, IoT without browser | Recommended where supported |
+| ~~Implicit (`response_type=token`)~~ | **PROHIBITED** by RFC 9700 / OAuth 2.1 | Never use |
+| ~~Resource Owner Password~~ | **PROHIBITED** by RFC 9700 / OAuth 2.1 | Never use |
 
----
+### OpenID Connect (OIDC)
 
-## OpenID Connect (OIDC)
+OIDC adds an identity layer (`id_token`) on top of OAuth 2.0. Always verify signature via provider JWKS plus `iss`, `aud` (matches `client_id`), `exp`, and `nonce` before trusting user identity.
 
-OIDC = OAuth 2.0 + Identity Layer
+| Claim / Scope | Purpose |
+|---------------|---------|
+| `sub` | Stable, provider-scoped subject ID (primary account link key, not mutable `email`) |
+| `iss` / `aud` / `exp` / `nonce` | Issuer, intended client, expiration, and replay protection |
+| `email` + `email_verified` | Never auto-link accounts on unverified email |
+| `openid` / `profile` / `email` / `offline_access` | Identity, profile attributes, email, and refresh token scopes |
 
-### ID Token Claims
+### Auth Libraries (Node.js / TypeScript)
 
-| Claim | Purpose |
-|-------|---------|
-| `sub` | Unique user identifier |
-| `iss` | Token issuer |
-| `aud` | Intended audience (your client_id) |
-| `exp` | Expiration time |
-| `iat` | Issued at |
-| `nonce` | Replay attack prevention |
-| `email` | User email (with scope) |
-| `name` | User display name (with scope) |
+| Library | Role | Notes |
+|---------|------|-------|
+| `better-auth` | Full-featured TypeScript auth framework | Sessions, OAuth/OIDC, passkeys, MFA, orgs |
+| `arctic` | Lightweight OAuth 2.0 client | Minimal provider wrappers with PKCE support |
+| `openid-client` (v6) | Certified OIDC / OAuth 2.1 Relying Party | Strict RFC 9700, PKCE, DPoP, and FAPI compliance |
+| `Auth.js` (`next-auth`) | Framework-integrated OAuth/session adapter | Confirm framework adapter maturity before adoption |
 
-### Scopes
+> **Deprecated:** Do **not** adopt `lucia` for new projects — the library has been archived and superseded by self-owned session patterns or maintained frameworks such as `better-auth`, `arctic`, and `openid-client` v6.
 
-| Scope | Data Returned |
-|-------|---------------|
-| `openid` | Required — returns `sub` |
-| `profile` | name, picture, locale |
-| `email` | email, email_verified |
-| `offline_access` | Refresh token |
+### Security Checklist
 
----
-
-## Provider Integration
-
-### Popular Providers
-
-| Provider | Docs | Notes |
-|----------|------|-------|
-| Google | `accounts.google.com` | OIDC compliant |
-| GitHub | `github.com/login/oauth` | OAuth 2.0 only (no OIDC) |
-| Microsoft | `login.microsoftonline.com` | OIDC + Azure AD |
-| Apple | `appleid.apple.com` | Required for iOS apps |
-
-### Auth Libraries (Node.js)
-
-| Library | Use Case |
-|---------|----------|
-| `next-auth` / `Auth.js` | Next.js integration |
-| `passport` | Express middleware |
-| `arctic` | Lightweight OAuth 2.0 |
-| `lucia` | Session + OAuth (modern) |
-| `better-auth` | Full-featured option; verify current provider support |
-
----
-
-## Security Checklist
-
-- [ ] Always use PKCE for public clients
-- [ ] Validate `state` parameter to prevent CSRF
-- [ ] Verify ID token signature and claims (`iss`, `aud`, `exp`)
-- [ ] Use `nonce` to prevent replay attacks
-- [ ] Store tokens in httpOnly cookies, not localStorage
-- [ ] Implement token refresh before expiry
-
----
+- [ ] Enforce PKCE (`S256`) on **all** authorization-code clients (public and confidential)
+- [ ] Enforce exact string matching for `redirect_uri` (no wildcard or prefix matching)
+- [ ] Validate `state` (CSRF) and `nonce` (ID token replay) and clear after single use
+- [ ] Verify ID token signature via JWKS plus `iss`, `aud`, and `exp`
+- [ ] Match accounts by `(provider, sub)` — never auto-merge on unverified `email`
+- [ ] Keep tokens server-side (BFF) or in `HttpOnly; Secure; SameSite` cookies, never `localStorage`
 
 ## Verification
 
-Test exact redirect matching, PKCE, state and nonce validation, issuer/audience, code replay, token substitution, scope reduction, logout, and provider outage. Reject malformed or incomplete responses.
+Test exact redirect URI rejection, missing/mismatched `code_verifier`, missing/reused `state` and `nonce`, wrong `iss`/`aud`, authorization-code replay, token substitution, unverified email linking, logout, and provider JWKS outage.
 
 ## Related
 
 | File | When to Read |
 |------|-------------|
-| [jwt-deep.md](jwt-deep.md) | Token lifecycle after OAuth login |
-| [session.md](session.md) | Session-based alternative |
-| [passkey.md](passkey.md) | Passwordless alternative |
+| [jwt-deep.md](jwt-deep.md) | Token verification and refresh rotation |
+| [session.md](session.md) | BFF session store after OAuth login |
+| [passkey.md](passkey.md) | Phishing-resistant passwordless alternative |
 | [SKILL.md](../SKILL.md) | Auth strategy decision tree |
-
----
-
-⚡ PikaKit v3.9.224

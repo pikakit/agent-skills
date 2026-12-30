@@ -1,11 +1,11 @@
 import { posix } from 'node:path';
 import { buildLexicalIndex } from './bm25.ts';
-import { contentDigest, loadKnowledgeDocuments } from './loader.ts';
+import { buildCatalogEntries, loadKnowledgeDocuments } from './loader.ts';
 import type {
-  CatalogDocument,
   KnowledgeDocument,
   KnowledgeGraphEdge,
   KnowledgeIndex,
+  LexicalIndex,
 } from './types.ts';
 
 function lexicalText(document: KnowledgeDocument): string {
@@ -54,11 +54,7 @@ function graphEdges(documents: KnowledgeDocument[]): KnowledgeGraphEdge[] {
 
 export function buildKnowledgeIndex(documents: KnowledgeDocument[]): KnowledgeIndex {
   const ordered = [...documents].sort((left, right) => left.relativePath.localeCompare(right.relativePath));
-  const catalogDocuments: CatalogDocument[] = ordered.map(({ body, metadata: _metadata, ...document }) => ({
-    ...document,
-    contentDigest: contentDigest(body),
-  }));
-  const sourceDigest = contentDigest(catalogDocuments.map(document => `${document.relativePath}\0${document.contentDigest}`).join('\n'));
+  const { catalogDocuments, sourceDigest } = buildCatalogEntries(ordered);
   return {
     catalog: { schemaVersion: '1.0.0', sourceDigest, documents: catalogDocuments },
     graph: {
@@ -81,4 +77,35 @@ export function generatedKnowledgeArtifacts(index: KnowledgeIndex): {
   lexicalIndex: KnowledgeIndex['lexical'];
 } {
   return { catalog: index.catalog, graph: index.graph, lexicalIndex: index.lexical };
+}
+
+export interface SerializedCompiledArtifacts {
+  catalog: string;
+  graph: string;
+  lexicalIndex: string;
+}
+
+function serializeLexicalIndex(lexical: LexicalIndex): string {
+  const docLines = Object.entries(lexical.documents)
+    .map(([id, doc]) => `    ${JSON.stringify(id)}: ${JSON.stringify(doc)}`);
+  const docsBlock = docLines.length === 0 ? '{}' : `{\n${docLines.join(',\n')}\n  }`;
+  return [
+    '{',
+    `  "schemaVersion": ${JSON.stringify(lexical.schemaVersion)},`,
+    `  "documentCount": ${JSON.stringify(lexical.documentCount)},`,
+    `  "averageDocumentLength": ${JSON.stringify(lexical.averageDocumentLength)},`,
+    `  "documentFrequencies": ${JSON.stringify(lexical.documentFrequencies)},`,
+    `  "documents": ${docsBlock}`,
+    '}',
+    '',
+  ].join('\n');
+}
+
+export function serializeCompiledArtifacts(index: KnowledgeIndex): SerializedCompiledArtifacts {
+  const artifacts = generatedKnowledgeArtifacts(index);
+  return {
+    catalog: `${JSON.stringify(artifacts.catalog, null, 2)}\n`,
+    graph: `${JSON.stringify(artifacts.graph, null, 2)}\n`,
+    lexicalIndex: serializeLexicalIndex(artifacts.lexicalIndex),
+  };
 }

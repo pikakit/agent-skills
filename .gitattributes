@@ -15,5 +15,9 @@
 # Lock files — exclude from language stats
 package-lock.json linguist-generated
 
+# Generated artifacts — exclude from language stats and PR diffs
+.agent/knowledge/generated/*.json linguist-generated=true
+.agent/catalog.json linguist-generated=true
+
 # Shell scripts
 *.sh linguist-language=Shell

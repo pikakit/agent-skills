@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Production verification gates](references/AGENTS.full.md#rule-production-gates) | - Confirm the target platform and dependency versions from the repository. |
+| high | process | [Risk-Based Test Architecture Gate](rules/engineering-spec.md) | Map test layers to concrete failure risks, favor lightweight fakes over brittle mocks, isolate clocks/state/networks for deterministic runs, and reject zero-test-green or weakened-assertion passes. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

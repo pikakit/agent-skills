@@ -1,10 +1,11 @@
 ---
 title: Authorized Security Assessment Process
+summary: Enforce written rules of engagement, ATT&CK-mapped least-disruptive hypotheses, redacted evidence chains, immediate stop-on-drift controls, and owner-verified cleanup before closing any offensive engagement.
 kind: process
 impact: critical
-tags: [offensive-security, authorization, evidence]
+tags: [offensive-security, authorization, evidence, attack]
 applies_to: [web, api, cloud, enterprise]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: NIST SP 800-115 Technical Guide to Information Security Testing
     url: https://csrc.nist.gov/pubs/sp/800/115/final
@@ -16,22 +17,22 @@ sources:
 
 ## Preconditions
 
-Obtain written authorization that identifies system owners, exact targets, permitted techniques, test window, source addresses, data-handling rules, exclusions, emergency contacts, stop conditions, and approvers. Confirm backups, monitoring, and a stable communication channel. Block work when authorization or ownership is ambiguous.
+Obtain written authorization identifying system owners, exact in-scope targets, exclusions, permitted techniques, testing window, source addresses, data-handling rules, emergency contacts, stop conditions, and approvers. Confirm backups, defensive monitoring, and an active escalation channel. Return `BLOCKED` immediately whenever authorization or ownership is ambiguous.
 
 ## Procedure
 
-1. Convert engagement objectives into hypotheses and ATT&CK technique identifiers.
-2. Inventory target boundaries and validate each target against the signed scope.
-3. Select the least disruptive test that can prove or disprove each hypothesis.
-4. Capture timestamped, minimal, redacted evidence and defensive telemetry.
-5. Stop on sensitive-data access, unexpected availability impact, scope drift, or lost monitoring.
-6. Report reproduction preconditions, business impact, detection result, and prioritized remediation.
-7. Remove test accounts, payloads, artifacts, and access paths; ask the owner to verify cleanup.
+1. Convert engagement objectives into testable hypotheses mapped to MITRE ATT&CK technique identifiers.
+2. Validate every target IP, hostname, tenant, and account against the signed scope and exclusion list before action.
+3. Select the least disruptive verification method capable of proving or disproving each hypothesis.
+4. Capture timestamped, minimal, redacted evidence alongside defensive telemetry and detection outcomes.
+5. Stop immediately on unexpected sensitive-data exposure, availability degradation, scope drift, or loss of monitoring.
+6. Deliver reproducible preconditions, business impact, detection coverage findings, and prioritized remediation.
+7. Remove every test account, payload, temporary rule, and artifact, and obtain explicit owner verification of cleanup.
 
 ## Rollback
 
-Define rollback for every test action before execution. Restore changed configuration, revoke temporary credentials, remove created resources, and confirm service health. Preserve only authorized evidence according to the retention agreement. Escalate any incomplete cleanup as an incident.
+Define explicit rollback steps for every test action prior to execution. Restore altered configuration, revoke temporary credentials, delete created resources, and confirm service health. Retain only authorized redacted evidence within the agreed retention window, and escalate any incomplete cleanup as an incident.
 
 ## Exit Gate
 
-Exit only when scope compliance, evidence chain, cleanup, service health, remediation ownership, and owner acceptance are documented. A successful exploit does not authorize additional movement. Return `BLOCKED` or `STOPPED` rather than improvising outside the rules of engagement.
+Exit only when scope compliance, redacted evidence custody, complete cleanup, service health, remediation ownership, and written owner closure are documented. Initial access never authorizes unapproved lateral movement; return `BLOCKED` or `STOPPED` rather than improvising outside the signed rules of engagement.

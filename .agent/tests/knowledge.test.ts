@@ -5,15 +5,19 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditKnowledge } from '../skills/knowledge-linter/scripts/audit_knowledge.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCRIPT = join(ROOT, '.agent', 'skills', 'knowledge-linter', 'scripts', 'audit_knowledge.ts');
-const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
+const tsxImport = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const evidenceRef = '.agent/tests/knowledge.test.ts';
 
-function signal(overrides = ''): string {
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function signal(overrides = '', verifiedDate = todayIso()): string {
   return `---
 id: SIG-001
 schema_version: 1.0.0
@@ -27,7 +31,7 @@ evidence:
   - type: regression_test
     ref: ${evidenceRef}
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: ${verifiedDate}T00:00:00Z
 provenance:
   type: repository_verification
   refs: [${evidenceRef}]
@@ -36,7 +40,7 @@ valid_when:
   - field: workspace
     operator: equals
     value: agent-skill-kit
-last_verified: 2026-09-29
+last_verified: ${verifiedDate}
 review_interval_days: 90
 supersedes: []
 ${overrides}---
@@ -47,7 +51,7 @@ The fixture captures a scoped, reproducible observation.
 `;
 }
 
-function decision(overrides = ''): string {
+function decision(overrides = '', verifiedDate = todayIso()): string {
   return `---
 id: ADR-001
 schema_version: 1.0.0
@@ -62,7 +66,7 @@ evidence:
   - type: regression_test
     ref: ${evidenceRef}
     result: supports
-    verified_at: 2026-09-29T00:00:00Z
+    verified_at: ${verifiedDate}T00:00:00Z
 provenance:
   type: accepted_decision
   refs: [${evidenceRef}]
@@ -71,7 +75,7 @@ valid_when:
   - field: workspace
     operator: equals
     value: agent-skill-kit
-last_verified: 2026-09-29
+last_verified: ${verifiedDate}
 review_interval_days: 90
 supersedes: []
 ${overrides}---
@@ -99,12 +103,12 @@ ${extra}
 `;
 }
 
-async function validFixture(): Promise<string> {
+async function validFixture(verifiedDate = todayIso()): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'pikakit-knowledge-'));
   await mkdir(join(root, 'signals'), { recursive: true });
   await mkdir(join(root, 'decisions'), { recursive: true });
-  await writeFile(join(root, 'signals', 'SIG-001.md'), signal(), 'utf8');
-  await writeFile(join(root, 'decisions', 'ADR-001.md'), decision(), 'utf8');
+  await writeFile(join(root, 'signals', 'SIG-001.md'), signal('', verifiedDate), 'utf8');
+  await writeFile(join(root, 'decisions', 'ADR-001.md'), decision('', verifiedDate), 'utf8');
   await writeFile(join(root, '_index.md'), index(), 'utf8');
   await writeFile(join(root, '_graph.md'), '# Knowledge Graph\n\n[Decision](decisions/ADR-001.md) derives from [Signal](signals/SIG-001.md).\n', 'utf8');
   return root;
@@ -145,11 +149,15 @@ test('knowledge audit rejects traversal and directory references', async () => {
 
 test('knowledge audit enforces stale and future verification dates', async () => {
   const root = await validFixture();
-  await writeFile(join(root, 'signals', 'SIG-001.md'), signal().replace('last_verified: 2026-09-29', 'last_verified: 2020-01-01'), 'utf8');
+  await writeFile(join(root, 'signals', 'SIG-001.md'), signal('', '2020-01-01'), 'utf8');
   assert.ok((await auditKnowledge(root)).issues.some(issue => issue.code === 'REVIEW_STALE'));
 
-  await writeFile(join(root, 'signals', 'SIG-001.md'), signal().replace('last_verified: 2026-09-29', 'last_verified: 2099-01-01'), 'utf8');
+  await writeFile(join(root, 'signals', 'SIG-001.md'), signal('', '2099-01-01'), 'utf8');
   assert.ok((await auditKnowledge(root)).issues.some(issue => issue.code === 'REVIEW_FUTURE'));
+
+  const pinned = await validFixture('2026-09-29');
+  assert.equal((await auditKnowledge(pinned, new Date('2026-09-29T12:00:00Z'))).status, 'passed');
+  assert.ok((await auditKnowledge(pinned, new Date('2026-12-30T12:00:00Z'))).issues.some(issue => issue.code === 'REVIEW_STALE'));
 });
 
 test('knowledge audit rejects open contradictions and missing relation targets', async () => {
@@ -187,24 +195,24 @@ test('knowledge audit treats empty and missing roots as operational errors', asy
 
 test('knowledge audit CLI emits clean JSON and distinguishes defects from operational errors', async () => {
   const valid = await validFixture();
-  const clean = spawnSync(process.execPath, [tsxCli, SCRIPT, valid, '--format', 'json'], { encoding: 'utf8', shell: false });
+  const clean = spawnSync(process.execPath, ['--import', tsxImport, SCRIPT, valid, '--format', 'json'], { encoding: 'utf8', shell: false, windowsHide: true });
   assert.equal(clean.status, 0, clean.stderr);
   assert.equal(JSON.parse(clean.stdout).status, 'passed');
   assert.equal(clean.stderr, '');
 
   await writeFile(join(valid, '_index.md'), '# Index\n\n[Missing](missing.md)\n', 'utf8');
-  const invalid = spawnSync(process.execPath, [tsxCli, SCRIPT, valid, '--format=json'], { encoding: 'utf8', shell: false });
+  const invalid = spawnSync(process.execPath, ['--import', tsxImport, SCRIPT, valid, '--format=json'], { encoding: 'utf8', shell: false, windowsHide: true });
   assert.equal(invalid.status, 1, invalid.stderr);
   assert.equal(JSON.parse(invalid.stdout).status, 'failed');
   assert.equal(invalid.stderr, '');
 
   const empty = await mkdtemp(join(tmpdir(), 'pikakit-knowledge-cli-empty-'));
-  const operational = spawnSync(process.execPath, [tsxCli, SCRIPT, empty, '--format=json'], { encoding: 'utf8', shell: false });
+  const operational = spawnSync(process.execPath, ['--import', tsxImport, SCRIPT, empty, '--format=json'], { encoding: 'utf8', shell: false, windowsHide: true });
   assert.equal(operational.status, 2, operational.stderr);
   assert.equal(JSON.parse(operational.stdout).status, 'error');
   assert.equal(operational.stderr, '');
 
-  const usage = spawnSync(process.execPath, [tsxCli, SCRIPT, '--format', 'json', '--unknown'], { encoding: 'utf8', shell: false });
+  const usage = spawnSync(process.execPath, ['--import', tsxImport, SCRIPT, '--format', 'json', '--unknown'], { encoding: 'utf8', shell: false, windowsHide: true });
   assert.equal(usage.status, 2, usage.stderr);
   assert.equal(JSON.parse(usage.stdout).status, 'error');
   assert.equal(usage.stderr, '');

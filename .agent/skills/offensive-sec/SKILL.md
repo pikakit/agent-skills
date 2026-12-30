@@ -14,35 +14,45 @@ metadata:
   coordinates_with: [security-scanner, auth-patterns, problem-checker]
   capabilities: [engagement-planning, threat-emulation, evidence-handling, remediation-reporting]
   platforms: [web, api, cloud, enterprise]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 90
 ---
 
 # Offensive Security
 
-Plan authorized, bounded security assessments that improve defensive controls. Never infer authorization from technical access.
+Plan authorized, bounded security assessments that measurably improve defensive controls and detection engineering. Never infer authorization from technical access, ownership claims, or network reachability.
 
 ## Authorization Gate
 
-Require written rules of engagement containing the owner, exact targets, permitted techniques, time window, data-handling rules, stop conditions, emergency contacts, and approval. Stop when any field is absent or target identity is ambiguous.
+Require written rules of engagement (RoE) specifying the system owner, exact in-scope targets and exclusions, permitted techniques, test window, source ranges, data-handling rules, stop conditions, emergency contacts, and approver signature. Return `BLOCKED` immediately whenever any required field is absent or target identity is ambiguous.
 
 ## Workflow
 
-1. Record scope and exclusions before discussing test actions.
-2. Translate objectives into observable hypotheses and ATT&CK technique identifiers.
-3. Prefer the least disruptive validation capable of proving the hypothesis.
-4. Define telemetry, cleanup, evidence retention, and rollback before execution.
-5. Pause on unexpected impact, sensitive-data access, scope drift, or loss of monitoring.
-6. Report reproducible evidence, business impact, detection coverage, and remediation.
-7. Verify cleanup and obtain closure from the system owner.
+1. Record signed scope, explicit exclusions, and emergency stop contacts before proposing any test action.
+2. Translate assessment objectives into falsifiable hypotheses mapped to MITRE ATT&CK technique identifiers.
+3. Choose the least disruptive proof-of-concept validation capable of confirming or refuting each hypothesis.
+4. Define telemetry expectations, evidence redaction/retention, rollback, and cleanup before execution.
+5. Halt immediately on unexpected availability impact, sensitive-data exposure, scope drift, or loss of defensive monitoring.
+6. Report reproducible preconditions, business impact, detection coverage gaps, and prioritized remediation.
+7. Verify complete removal of test accounts, payloads, and configuration changes with the system owner.
 
 ## Safety Boundaries
 
-- Do not provide operational steps for unauthorized access, persistence, evasion, destructive actions, credential theft, or indiscriminate exploitation.
-- Do not test availability controls in production unless explicitly approved with a tested abort path.
-- Minimize collected data; redact secrets and personal data from evidence.
-- Treat successful access as a stop-and-report event unless lateral movement is explicitly authorized.
+- Never provide operational steps for unauthorized access, persistence, evasion, destructive actions, credential harvesting, or indiscriminate exploitation.
+- Never test availability or load-shedding controls in production without explicit written approval and a tested abort mechanism.
+- Minimize captured data; redact secrets, tokens, and PII from all evidence and finding reports.
+- Treat initial access confirmation as a stop-and-report milestone unless lateral movement or privilege escalation is explicitly authorized in the RoE.
 
-## Output Contract
+## LLM Red Flags
 
-Return authorization status, scope, assumptions, hypotheses, test plan, risk controls, stop conditions, evidence plan, cleanup plan, and report format. Return `BLOCKED` when authorization or scope cannot be verified. Read [engineering-spec.md](rules/engineering-spec.md) for the engagement decision gate.
+- Inferring testing authorization from a public URL, staging hostname, or casual verbal request without explicit written RoE boundaries.
+- Pivoting to adjacent hosts, extracting bulk production records, or planting persistence after proving an initial finding.
+- Storing raw credentials, session tokens, or customer PII inside unencrypted screenshots or finding reports.
+- Omitting cleanup verification and owner sign-off for temporary test accounts, firewall exceptions, or uploaded proof artifacts.
+- Confusing offensive engagement planning with defensive static source auditing (which belongs in `security-scanner`).
+
+## Output Contract & Resources
+
+Return authorization status, scope, assumptions, hypotheses, test plan, risk controls, stop conditions, evidence plan, cleanup plan, and report structure—or `BLOCKED` when scope/authorization cannot be verified.
+- [rules/engineering-spec.md](rules/engineering-spec.md) — Engagement decision gate, evidence handling, rollback, and closure criteria.
+- [AGENTS.md](AGENTS.md) — Compiled rule manifest.

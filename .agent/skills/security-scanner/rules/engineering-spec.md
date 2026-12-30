@@ -4,7 +4,7 @@ kind: process
 impact: critical
 tags: [security-review, triage, verification]
 applies_to: [repository, web, api, cloud]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP Application Security Verification Standard
     url: https://owasp.org/www-project-application-security-verification-standard/

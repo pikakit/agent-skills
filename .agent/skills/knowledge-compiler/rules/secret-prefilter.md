@@ -4,7 +4,7 @@ kind: process
 impact: critical
 tags: [security, secrets, knowledge]
 applies_to: [knowledge-compiler]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP Secrets Management Cheat Sheet
     url: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
@@ -39,8 +39,10 @@ If a post-write scan fails, restore the exact previous bytes or remove the newly
 
 Pass only when both candidate and persisted content scan cleanly and the scanner completed without I/O errors. Findings return validation failure; scanner or filesystem errors return an operational error.
 
-Invoke through the repository's local validation command:
+Invoke through the repository's local command contract (or direct `node --import tsx` in consumer repos; `--all` scans `process.cwd()` and `--root <projectRoot>` targets an explicit repository root):
 
 ```bash
+npm run secret:scan -- <path> --format json
 npm run validate:secrets
+node --import tsx <kit>/.agent/skills/knowledge-compiler/scripts/secret-scanner.ts --root <projectRoot> --format json
 ```

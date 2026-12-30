@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "sourceDigest": "4001e76d4f49e4500f271f130667513fa71ab49dbbff754a4de1fa07b20ce4bc",
+  "sourceDigest": "e77b969300e15c8b4f8eee4772e1ca4b35656e07c425748685f96c155028c879",
   "documents": [
     {
       "id": "CON-002",
@@ -9,6 +9,7 @@
       "relativePath": "concepts/antigravity-cdp-automation.md",
       "title": "Antigravity CDP automation authority boundary",
       "claim": "IDE automation may identify and focus a permission prompt, but it must not grant permission unless current policy and user authority explicitly permit that exact action.",
+      "action": "Prefer semantic selectors scoped to the active dialog or prompt container. Inspect prompt type, requested capability, and enabled state before proposing an interaction. Exclude transcript rows and completed activity from action-target searches. Treat destructive, credential, permission, deployment, and external-write prompts as authority boundaries. Stop and request a decision when existing policy does not explicitly authorize the exact action.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -44,11 +45,12 @@
         }
       ],
       "confidence": "high",
-      "lastVerified": "2026-09-29",
+      "lastVerified": "2026-12-30",
       "reviewIntervalDays": 90,
       "supersedes": [],
       "related": [],
-      "contentDigest": "f5c66f30652c91e3ad644923e8b76d8cbad2c1fe64623a93378ce2788d19b648"
+      "contradictions": [],
+      "contentDigest": "2ce23929cd4042f2126fa096ebf73a6e4b63773dff1ebfa31b8e4b61a6a37533"
     },
     {
       "id": "CON-003",
@@ -57,6 +59,7 @@
       "relativePath": "concepts/claude-skill-metadata-standard.md",
       "title": "Skill metadata is governed by the tracked schema",
       "claim": "Skill metadata must be parsed as YAML and validated against the tracked skill schema rather than inferred from historical editor conventions.",
+      "action": "Parse frontmatter with a YAML parser. Validate every descriptor against `.agent/standards/skill.schema.json`. Preserve public skill identity during mechanical migrations. Use the existing audit and migration map to detect drift or knowledge loss. Do not invent metadata fields merely because an IDE happens to ignore them.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -90,7 +93,8 @@
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "210bf5b99790b2ac651928f665caeb43b8b252134831c3eaa3a16493588e5766"
+      "contradictions": [],
+      "contentDigest": "f885c39f2dc182aa018878b089479ed9542381b1a27103d6d0cf03c3868a980a"
     },
     {
       "id": "CON-001",
@@ -99,6 +103,7 @@
       "relativePath": "concepts/import-strategy.md",
       "title": "TypeScript import resolution follows configured resolvers",
       "claim": "An import strategy is valid only when TypeScript and every execution or bundling resolver agree; this repository currently uses relative imports without path aliases.",
+      "action": "1. Check the actual compiler and runtime configuration before changing imports. 2. Avoid barrel files when they create cycles or hide component ownership. 3. Validate a migration with typecheck, tests, and representative runtime execution. 4. Treat generated declaration order and build graphs as separate concerns from import syntax.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -134,7 +139,8 @@
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "21e5ebb132aa75856316ac04c9f6d91db6432192270f9103f49d5cc997ba318c"
+      "contradictions": [],
+      "contentDigest": "a823ff0fe1f30002c0fdc7efe0a743e39a9367289df7cfc377035fd3506de15f"
     },
     {
       "id": "CON-004",
@@ -143,6 +149,7 @@
       "relativePath": "concepts/knowledge-wiki-architecture.md",
       "title": "IDE knowledge plane lifecycle",
       "claim": "IDE events become durable knowledge only through evidence capture, scoped candidate review, promotion gates, deterministic compilation, and budgeted retrieval.",
+      "action": "1. Capture a minimal observation with provenance and scope. 2. Redact secrets and retain an integrity digest for stored evidence. 3. Propose a signal without granting it durable status. 4. Verify applicability, contradiction, freshness, and authority. 5. Promote only reusable knowledge with explicit evidence. 6. Compile deterministic catalog, graph, and lexical artifacts. 7. Retrieve a small context pack based on task, file, symbol, diagnostics, platform, and IDE.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -176,15 +183,18 @@
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "6311fc28febaf5a11955408a5e562ebeb404f228fe4802b4c17593a91621d14b"
+      "contradictions": [],
+      "contentDigest": "1d75a2075e3ef4e875d284b7fb8dde418bf42ff9247bb894f988a14a9f6862f3"
     },
     {
       "id": "ADR-001",
       "kind": "decision",
       "status": "proposed",
+      "implementationStatus": "planned",
       "relativePath": "decisions/ADR-001-path-alias.md",
       "title": "Introduce path aliases only with resolver parity",
       "claim": "Path aliases may replace deep relative imports only after TypeScript, runtime, test, and bundler resolution are configured and verified together.",
+      "action": "This proposal is not implemented. A future alias migration must configure every active resolver, migrate imports mechanically, and demonstrate typecheck, tests, and runtime execution before the policy can become accepted.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -207,7 +217,7 @@
         {
           "type": "repo_file",
           "ref": "tsconfig.json",
-          "result": "contradicts"
+          "result": "supports"
         }
       ],
       "confidence": "high",
@@ -215,15 +225,18 @@
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "9e79d2952cf2ff16f0cac5faab7b35531fdd2d036fd58f016132515f5b248df0"
+      "contradictions": [],
+      "contentDigest": "39bf987e46312eeb32b7020b5ebc69487ba53be9d5974a06caa7ccfcb5dc5e77"
     },
     {
       "id": "ADR-002",
       "kind": "decision",
       "status": "accepted",
+      "implementationStatus": "implemented",
       "relativePath": "decisions/ADR-002-markdown-source-of-truth.md",
       "title": "Keep durable knowledge in reviewable Markdown",
       "claim": "Version-controlled Markdown is the source of truth for durable knowledge, while every search index or cache is derived and disposable.",
+      "action": "Durable knowledge remains in Markdown with schema-validated YAML frontmatter. Generated catalogs, graphs, lexical indexes, SQLite databases, or vector stores are derivative products and must be safely rebuildable from the Markdown corpus.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -256,15 +269,18 @@
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "16a7ec2944e4b8c6ef46b0d2bb34f4ab331c2c8a03c4078080e289d983a13c67"
+      "contradictions": [],
+      "contentDigest": "b8f12ec01c9418ba7c0712722a44c3934a6e37b39debc0e69f9b2f73614b1cc8"
     },
     {
       "id": "ADR-003",
       "kind": "decision",
       "status": "accepted",
+      "implementationStatus": "implemented",
       "relativePath": "decisions/ADR-003-evidence-gated-promotion.md",
       "title": "Replace autonomous clustering with evidence-gated promotion",
       "claim": "Similarity and signal volume may suggest candidates, but only scoped evidence, validation, and explicit authorization may promote durable knowledge.",
+      "action": "Candidate generation and durable promotion are separate operations. Signal counts, embeddings, lexical similarity, and model confidence may rank candidates only. Promotion requires scoped evidence, secret scanning, contradiction checks, schema validation, and explicit authorization.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -294,19 +310,22 @@
         }
       ],
       "confidence": "high",
-      "lastVerified": "2026-09-29",
+      "lastVerified": "2026-12-30",
       "reviewIntervalDays": 90,
       "supersedes": [],
       "related": [],
-      "contentDigest": "4969a5f757c098e130c5a6c92a408cb061fa399d96372f06aa4c5e98621eb115"
+      "contradictions": [],
+      "contentDigest": "d046b448a8d0ae1d26dd8c60ca7c7fda04e0bf522f675f9e268823307ebe0a71"
     },
     {
       "id": "ADR-004",
       "kind": "decision",
-      "status": "proposed",
+      "status": "accepted",
+      "implementationStatus": "implemented",
       "relativePath": "decisions/ADR-004-derived-lexical-index.md",
       "title": "Prefer a derived lexical index before SQLite FTS5",
-      "claim": "Retrieval should begin with a deterministic derived lexical index; SQLite FTS5 requires a later benchmark and implementation decision.",
+      "claim": "Retrieval uses a deterministic derived lexical index compiled from Markdown; SQLite FTS5 remains deferred until a benchmark justifies a native driver decision.",
+      "action": "Knowledge retrieval is implemented on top of a deterministic derived lexical index (`generated/lexical-index.json`) compiled from authoritative Markdown without executing arbitrary knowledge content:",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -326,7 +345,17 @@
       "evidence": [
         {
           "type": "repo_file",
-          "ref": ".agent/knowledge/decisions/ADR-002-markdown-source-of-truth.md",
+          "ref": ".agent/skills/knowledge-compiler/scripts/knowledge.ts",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/skills/knowledge-compiler/scripts/retrieval/bm25.ts",
+          "result": "supports"
+        },
+        {
+          "type": "repo_file",
+          "ref": ".agent/skills/knowledge-compiler/scripts/retrieval/indexer.ts",
           "result": "supports"
         },
         {
@@ -336,11 +365,12 @@
         }
       ],
       "confidence": "high",
-      "lastVerified": "2026-09-29",
+      "lastVerified": "2026-12-30",
       "reviewIntervalDays": 180,
       "supersedes": [],
       "related": [],
-      "contentDigest": "c18e43b7bc953eb1df74dcf1cf73740c5badff2478cf250fe759620f1533ec23"
+      "contradictions": [],
+      "contentDigest": "1d910cef26e008843f7ec81e1ec6e6501ec80672dc5cc6002b03a058acf2209d"
     },
     {
       "id": "GOTCHA-001",
@@ -349,6 +379,7 @@
       "relativePath": "gotchas/GOTCHA-001-cdp-prompt-targeting.md",
       "title": "Prompt actions can collide with transcript text",
       "claim": "Loose substring matching and document-order traversal can select transcript history instead of the active Antigravity prompt action.",
+      "action": "Scope candidate elements to the active dialog or prompt container. Prefer stable semantic selectors when the IDE exposes them. Exclude transcript, history, completed activity, and disabled controls. Use exact action semantics rather than substring matches such as `run`. Locate or focus the prompt without choosing a permission option automatically. Require current policy or explicit user authority before activating a permission control.",
       "scope": {
         "workspace": [
           "agent-skill-kit"
@@ -382,11 +413,12 @@
         }
       ],
       "confidence": "medium",
-      "lastVerified": "2026-09-29",
+      "lastVerified": "2026-12-30",
       "reviewIntervalDays": 90,
       "supersedes": [],
       "related": [],
-      "contentDigest": "66159f5119a7a0cd1f8ab046c8e9071274df728efb93929324752f4813725474"
+      "contradictions": [],
+      "contentDigest": "9668fb39c34a6dbe9ef6de6bd62bea31b0c76203b73d7477ecd7c08e9925dc37"
     }
   ]
 }

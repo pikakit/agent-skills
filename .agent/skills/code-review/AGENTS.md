@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | process | [Production verification gates](references/AGENTS.full.md#rule-production-gates) | - Confirm the target platform and dependency versions from the repository. |
+| high | process | [Risk-Prioritized Code Review Gate](rules/engineering-spec.md) | Enforce read-only diff inspection with caller/schema context, strict BLOCKING/SUGGESTION/NIT/QUESTION taxonomy, concrete failure-scenario proof, security/migration escalation, and anti-LGTM exit repor |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

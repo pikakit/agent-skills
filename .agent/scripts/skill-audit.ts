@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,7 @@ const REQUIRED_HEADINGS: Record<string, string[]> = {
   code: ['Incorrect', 'Correct', 'Verification'],
   process: ['Preconditions', 'Procedure', 'Rollback', 'Exit Gate'],
   decision: ['Decision', 'Use When', 'Avoid When', 'Trade-offs', 'Verification'],
-  reference: ['Scope', 'Guidance', 'Verification'],
+  reference: ['Guidance'],
 };
 
 export interface AuditIssue { file: string; message: string }
@@ -91,6 +91,24 @@ function hasBalancedFences(body: string): boolean {
   return (body.match(/^```/gm) ?? []).length % 2 === 0;
 }
 
+const GENERIC_SOURCE_TITLES = new Set(['official documentation', 'documentation', 'docs', 'reference']);
+const RULE_BOILERPLATE_PATTERNS: RegExp[] = [
+  /Apply this guidance only to the declared platforms and repository-confirmed versions\./i,
+  /Re-run the relevant project build, lint, or test command after applying this rule\./i,
+];
+
+function hasDuplicateTopHeading(body: string): boolean {
+  const lines = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    const h1 = lines[i]!.match(/^#\s+(.+)$/);
+    const h2 = lines[i + 1]!.match(/^##\s+(.+)$/);
+    if (h1 && h2 && h1[1]!.trim().toLowerCase() === h2[1]!.trim().toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function validateSources(
   rulePath: string,
   displayPath: string,
@@ -102,6 +120,9 @@ function validateSources(
   for (const source of metadata.sources) {
     if (typeof source !== 'object' || source === null || Array.isArray(source)) continue;
     const item = source as Record<string, unknown>;
+    if (typeof item.title === 'string' && GENERIC_SOURCE_TITLES.has(item.title.trim().toLowerCase())) {
+      issues.push({ file: displayPath, message: `source title is too generic: "${item.title}" (use a descriptive document title)` });
+    }
     if (typeof item.url === 'string') {
       try {
         const host = new URL(item.url).hostname.toLowerCase();
@@ -124,7 +145,7 @@ function validateSources(
   }
 }
 
-function auditRule(rule: string, context: AuditContext): AuditIssue[] {
+function auditRule(rule: string, context: AuditContext, now = new Date()): AuditIssue[] {
   const file = relative(ROOT, rule).replace(/\\/g, '/');
   const issues: AuditIssue[] = [];
   const raw = readFileSync(rule, 'utf8');
@@ -140,7 +161,7 @@ function auditRule(rule: string, context: AuditContext): AuditIssue[] {
     return issues;
   }
   const impact = String(parsed.frontmatter.impact);
-  if (!isFresh(parsed.frontmatter.last_reviewed, REVIEW_DAYS[impact])) {
+  if (!isFresh(parsed.frontmatter.last_reviewed, REVIEW_DAYS[impact], now)) {
     issues.push({ file, message: `review is stale for ${impact} impact` });
   }
   const kind = String(parsed.frontmatter.kind);
@@ -148,11 +169,18 @@ function auditRule(rule: string, context: AuditContext): AuditIssue[] {
     if (!hasHeading(parsed.body, heading)) issues.push({ file, message: `${kind} rule missing "## ${heading}"` });
   }
   if (!hasBalancedFences(parsed.body)) issues.push({ file, message: 'unbalanced fenced code block' });
+  if (hasDuplicateTopHeading(parsed.body)) issues.push({ file, message: 'duplicate consecutive H1 and H2 heading' });
+  for (const pattern of RULE_BOILERPLATE_PATTERNS) {
+    if (pattern.test(parsed.body)) {
+      issues.push({ file, message: 'rule contains legacy boilerplate filler text' });
+      break;
+    }
+  }
   validateSources(rule, file, parsed.frontmatter, context, issues);
   return issues;
 }
 
-function auditDescriptor(document: SkillDocument, context: AuditContext): AuditIssue[] {
+function auditDescriptor(document: SkillDocument, context: AuditContext, now = new Date()): AuditIssue[] {
   const file = relative(ROOT, document.path).replace(/\\/g, '/');
   const issues: AuditIssue[] = [];
   const raw = readFileSync(document.path, 'utf8');
@@ -167,7 +195,7 @@ function auditDescriptor(document: SkillDocument, context: AuditContext): AuditI
   }
   const metadata = metadataOf(document.parsed);
   if (metadata.id !== document.id) issues.push({ file, message: `metadata.id must be ${document.id}` });
-  if (!isFresh(metadata.last_reviewed, metadata.review_interval_days)) issues.push({ file, message: 'descriptor review is stale' });
+  if (!isFresh(metadata.last_reviewed, metadata.review_interval_days, now)) issues.push({ file, message: 'descriptor review is stale' });
   const rootId = document.id.split('/')[0];
   const expectedCategory = context.categories.get(rootId);
   if (!expectedCategory) issues.push({ file, message: `skill is missing from taxonomy: ${rootId}` });
@@ -180,6 +208,9 @@ function auditDescriptor(document: SkillDocument, context: AuditContext): AuditI
     else if (!known.has(coordinate)) issues.push({ file, message: `unknown coordination target: ${coordinate}` });
   }
   if (!hasBalancedFences(document.parsed.body)) issues.push({ file, message: 'unbalanced fenced code block' });
+  if (/Use this skill only when the request matches its positive triggers and none of its negative triggers\./i.test(document.parsed.body)) {
+    issues.push({ file, message: 'SKILL.md contains generic boilerplate template instead of domain-specific instructions' });
+  }
   return issues;
 }
 
@@ -216,10 +247,37 @@ function referenceFiles(directory: string): string[] {
   return files;
 }
 
+function hasMarkdownFiles(directory: string): boolean {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isFile() && entry.name.endsWith('.md')) return true;
+    if (entry.isDirectory() && hasMarkdownFiles(path)) return true;
+  }
+  return false;
+}
+
+function auditNestedRules(skillDirectory: string): AuditIssue[] {
+  const rulesDirectory = join(skillDirectory, 'rules');
+  if (!existsSync(rulesDirectory)) return [];
+  const issues: AuditIssue[] = [];
+  for (const entry of readdirSync(rulesDirectory, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const subdir = join(rulesDirectory, entry.name);
+    if (hasMarkdownFiles(subdir)) {
+      issues.push({
+        file: relative(ROOT, subdir).replace(/\\/g, '/'),
+        message: 'nested rule subdirectory under rules/ is unsupported; flatten rules directly under rules/',
+      });
+    }
+  }
+  return issues;
+}
+
 export function auditRepository(
   skillsDirectory = DEFAULT_SKILLS,
   target?: string,
   standardsDirectory = STANDARDS,
+  now = new Date(),
 ): AuditReport {
   const context = loadContext(skillsDirectory, standardsDirectory);
   const descriptors = target ? context.descriptors.filter(document => document.id === target) : context.descriptors;
@@ -228,15 +286,15 @@ export function auditRepository(
   const issues: AuditIssue[] = [];
   let rules = 0;
   for (const descriptor of descriptors) {
-    issues.push(...auditDescriptor(descriptor, context));
+    issues.push(...auditDescriptor(descriptor, context, now));
+    issues.push(...auditNestedRules(descriptor.directory));
     for (const rule of discoverRuleFiles(descriptor.directory)) {
       rules += 1;
-      issues.push(...auditRule(rule, context));
+      issues.push(...auditRule(rule, context, now));
     }
     const references = join(descriptor.directory, 'references');
     if (!existsSync(references)) continue;
     for (const reference of referenceFiles(references)) {
-      if (reference.endsWith('AGENTS.full.md')) continue;
       if (statSync(reference).size > REFERENCE_LIMIT) {
         issues.push({ file: relative(ROOT, reference).replace(/\\/g, '/'), message: `reference exceeds ${REFERENCE_LIMIT} bytes` });
       }
@@ -252,9 +310,9 @@ export function auditRepository(
   };
 }
 
-export function auditSkill(skillName: string, skillsDirectory = DEFAULT_SKILLS): CheckResult {
+export function auditSkill(skillName: string, skillsDirectory = DEFAULT_SKILLS, now = new Date()): CheckResult {
   try {
-    const report = auditRepository(skillsDirectory, skillName);
+    const report = auditRepository(skillsDirectory, skillName, STANDARDS, now);
     return {
       name: skillName,
       passed: report.issues.length === 0 ? 1 : 0,
@@ -271,6 +329,23 @@ export function auditSkill(skillName: string, skillsDirectory = DEFAULT_SKILLS):
 
 interface CliOptions { format: 'text' | 'json'; target?: string }
 
+function normalizeModulePath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+function requestedJson(args: string[]): boolean {
+  return args.includes('--json')
+    || args.includes('--format=json')
+    || args.some((argument, index) => argument === '--format' && args[index + 1] === 'json');
+}
+
 function parseArgs(args: string[]): CliOptions {
   const options: CliOptions = { format: 'text' };
   for (let index = 0; index < args.length; index += 1) {
@@ -279,8 +354,15 @@ function parseArgs(args: string[]): CliOptions {
       const value = args[++index];
       if (value !== 'text' && value !== 'json') throw new Error('--format must be text or json');
       options.format = value;
-    } else if (argument.startsWith('--')) throw new Error(`Unknown option: ${argument}`);
-    else if (options.target) throw new Error('Only one skill target is supported');
+    } else if (argument === '--format=json' || argument === '--json') {
+      options.format = 'json';
+    } else if (argument === '--format=text') {
+      options.format = 'text';
+    } else if (argument.startsWith('--format=')) {
+      throw new Error('--format must be text or json');
+    } else if (argument.startsWith('--') || (argument.startsWith('-') && argument !== '-')) {
+      throw new Error(`Unknown option: ${argument}`);
+    } else if (options.target) throw new Error('Only one skill target is supported');
     else options.target = argument.replace(/\\/g, '/');
   }
   if (options.target && (options.target === '.' || options.target === '..' || options.target.startsWith('../'))) {
@@ -294,7 +376,20 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   try {
     options = parseArgs(args);
   } catch (error: unknown) {
-    console.error(error instanceof Error ? error.message : String(error));
+    const message = error instanceof Error ? error.message : String(error);
+    if (requestedJson(args)) {
+      console.log(JSON.stringify({
+        schema_version: '2.0.0',
+        status: 'error',
+        descriptors: 0,
+        rules: 0,
+        warnings: 0,
+        issues: [],
+        message,
+      }));
+    } else {
+      console.error(message);
+    }
     return 2;
   }
   try {
@@ -313,11 +408,22 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
       } else console.error(message);
       return 1;
     }
-    if (options.format === 'json') console.log(JSON.stringify({ schema_version: '2.0.0', status: 'error', message }));
-    else console.error(`Skill audit error: ${message}`);
+    if (options.format === 'json') {
+      console.log(JSON.stringify({
+        schema_version: '2.0.0',
+        status: 'error',
+        descriptors: 0,
+        rules: 0,
+        warnings: 0,
+        issues: [],
+        message,
+      }));
+    } else console.error(`Skill audit error: ${message}`);
     return 2;
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = Boolean(
+  process.argv[1] && normalizeModulePath(process.argv[1]) === normalizeModulePath(fileURLToPath(import.meta.url)),
+);
 if (isMain) process.exitCode = main();

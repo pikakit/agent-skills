@@ -1,0 +1,381 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Independent realistic routing benchmark covering all 20 PikaKit workflows across English paraphrases, symptom reports, negative-boundary traps, and Vietnamese developer queries without route ID leakage or verbatim trigger copies.",
+  "cases": [
+    {
+      "id": "wf-en-api",
+      "category": "paraphrase",
+      "prompt": "Create typed GraphQL and REST backend endpoints backed by Postgres with authorization checks and contract tests.",
+      "expected_top1": ["api"],
+      "expected_top3": ["api"],
+      "forbidden_top3": ["launch", "studio"]
+    },
+    {
+      "id": "wf-en-autopilot",
+      "category": "paraphrase",
+      "prompt": "Split this approved large refactor into parallel multi-agent workstreams with disjoint file ownership and wave integration.",
+      "expected_top1": ["autopilot"],
+      "expected_top3": ["autopilot"],
+      "forbidden_top3": ["think", "inspect"]
+    },
+    {
+      "id": "wf-en-build",
+      "category": "paraphrase",
+      "prompt": "Assemble a full-stack SaaS web dashboard combining React UI, backend endpoints, and relational storage from our approved spec.",
+      "expected_top1": ["build"],
+      "expected_top3": ["build"],
+      "forbidden_top3": ["inspect", "launch"]
+    },
+    {
+      "id": "wf-en-chronicle",
+      "category": "paraphrase",
+      "prompt": "Refresh the project README, API reference guide, and changelog entries so every documented command matches source.",
+      "expected_top1": ["chronicle"],
+      "expected_top3": ["chronicle"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-en-cook",
+      "category": "paraphrase",
+      "prompt": "Add a small theme toggle button and helper utility in one existing header component cleanly.",
+      "expected_top1": ["cook"],
+      "expected_top3": ["cook"],
+      "forbidden_top3": ["autopilot", "launch"]
+    },
+    {
+      "id": "wf-en-diagnose",
+      "category": "symptom",
+      "prompt": "Investigate why checkout throws intermittent 500 errors and isolate the underlying causal trigger without editing code yet.",
+      "expected_top1": ["diagnose"],
+      "expected_top3": ["diagnose"],
+      "forbidden_top3": ["launch"]
+    },
+    {
+      "id": "wf-en-fix",
+      "category": "symptom",
+      "prompt": "Patch this failing unit test and TypeScript compiler regression with a minimal diff and Red-Green proof.",
+      "expected_top1": ["fix"],
+      "expected_top3": ["fix"],
+      "forbidden_top3": ["launch", "think"]
+    },
+    {
+      "id": "wf-en-game",
+      "category": "paraphrase",
+      "prompt": "Create a 2D pixel-art WebGL platformer prototype with fixed-timestep physics and authoritative multiplayer sync.",
+      "expected_top1": ["game"],
+      "expected_top3": ["game"],
+      "forbidden_top3": ["api", "launch"]
+    },
+    {
+      "id": "wf-en-inspect",
+      "category": "paraphrase",
+      "prompt": "Perform a read-only pull request audit checking our git diff for security flaws, bugs, and missing test cases without modifying files or deploying.",
+      "expected_top1": ["inspect"],
+      "expected_top3": ["inspect"],
+      "forbidden_top3": ["launch", "cook"]
+    },
+    {
+      "id": "wf-en-knowledge",
+      "category": "paraphrase",
+      "prompt": "Promote our verified gotcha signal into durable wiki memory, reindex the catalog, and lint staleness.",
+      "expected_top1": ["knowledge"],
+      "expected_top3": ["knowledge"],
+      "forbidden_top3": ["launch", "game"]
+    },
+    {
+      "id": "wf-en-launch",
+      "category": "paraphrase",
+      "prompt": "Promote this verified immutable artifact live to production via Vercel with preflight health probes and rollback ID.",
+      "expected_top1": ["launch"],
+      "expected_top3": ["launch"],
+      "forbidden_top3": ["stage", "think"]
+    },
+    {
+      "id": "wf-en-mobile",
+      "category": "paraphrase",
+      "prompt": "Deliver an offline-capable React Native and SwiftUI iOS screen with 44pt touch ergonomics and safe areas.",
+      "expected_top1": ["mobile"],
+      "expected_top3": ["mobile"],
+      "forbidden_top3": ["api", "launch"]
+    },
+    {
+      "id": "wf-en-monitor",
+      "category": "paraphrase",
+      "prompt": "Instrument our backend with OpenTelemetry distributed traces, structured logs, SLO dashboards, and PII redaction.",
+      "expected_top1": ["monitor"],
+      "expected_top3": ["monitor"],
+      "forbidden_top3": ["game", "studio"]
+    },
+    {
+      "id": "wf-en-optimize",
+      "category": "symptom",
+      "prompt": "Profile our slow LCP page load, oversized JavaScript bundle, and sluggish SQL queries against a repeatable baseline.",
+      "expected_top1": ["optimize"],
+      "expected_top3": ["optimize"],
+      "forbidden_top3": ["launch", "chronicle"]
+    },
+    {
+      "id": "wf-en-plan",
+      "category": "paraphrase",
+      "prompt": "Decompose this authentication migration into an ordered technical blueprint with task dependencies and acceptance criteria before coding.",
+      "expected_top1": ["plan"],
+      "expected_top3": ["plan"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-en-stage",
+      "category": "paraphrase",
+      "prompt": "Boot the localhost development preview server, check its PID status logs, and shut it down cleanly afterward.",
+      "expected_top1": ["stage"],
+      "expected_top3": ["stage"],
+      "forbidden_top3": ["launch"]
+    },
+    {
+      "id": "wf-en-studio",
+      "category": "paraphrase",
+      "prompt": "Pick an accessible color palette, modular font pairing, and visual art direction tokens before writing component code.",
+      "expected_top1": ["studio"],
+      "expected_top3": ["studio"],
+      "forbidden_top3": ["api", "launch"]
+    },
+    {
+      "id": "wf-en-think",
+      "category": "paraphrase",
+      "prompt": "Weigh pros and cons between SQLite, Postgres, and DynamoDB across three distinct architectural trade-offs before deciding.",
+      "expected_top1": ["think"],
+      "expected_top3": ["think"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-en-validate",
+      "category": "paraphrase",
+      "prompt": "Execute the full unit, integration, Playwright E2E, typecheck, and security audit gates before merging.",
+      "expected_top1": ["validate"],
+      "expected_top3": ["validate"],
+      "forbidden_top3": ["launch", "think"]
+    },
+    {
+      "id": "wf-sym-login-crash",
+      "category": "symptom",
+      "prompt": "User sign-in crashes with a null pointer exception; reproduce it and ship a regression-tested patch.",
+      "expected_top1": ["fix"],
+      "expected_top3": ["fix", "diagnose"]
+    },
+    {
+      "id": "wf-sym-flaky-ci",
+      "category": "symptom",
+      "prompt": "Our nightly test runner fails randomly 1 in 5 runs; trace why the shared state leaks before changing anything.",
+      "expected_top1": ["diagnose"],
+      "expected_top3": ["diagnose"]
+    },
+    {
+      "id": "wf-sym-slow-api",
+      "category": "symptom",
+      "prompt": "P95 response time spiked to 1.8 seconds; capture baseline latency and eliminate the N+1 bottleneck.",
+      "expected_top1": ["optimize"],
+      "expected_top3": ["optimize"]
+    },
+    {
+      "id": "wf-sym-missing-traces",
+      "category": "symptom",
+      "prompt": "Production traces stopped arriving in Grafana and our SLO burn alerts are silent; audit telemetry instrumentation.",
+      "expected_top1": ["monitor"],
+      "expected_top3": ["monitor"]
+    },
+    {
+      "id": "wf-sym-mobile-zoom",
+      "category": "symptom",
+      "prompt": "iOS Safari zooms the viewport on inputs and our PWA manifest icons are broken; verify Android and iOS ergonomics.",
+      "expected_top1": ["mobile"],
+      "expected_top3": ["mobile"]
+    },
+    {
+      "id": "wf-sym-stale-wiki",
+      "category": "symptom",
+      "prompt": "Our internal ADR wiki catalog drifted out of sync with Markdown gotchas; reindex and lint contradictions.",
+      "expected_top1": ["knowledge"],
+      "expected_top3": ["knowledge"]
+    },
+    {
+      "id": "wf-trap-review-not-fix",
+      "category": "negative-trap",
+      "prompt": "Check this pull request diff for vulnerabilities and bugs strictly read-only without changing files or patching source.",
+      "expected_top1": ["inspect"],
+      "expected_top3": ["inspect"],
+      "forbidden_top3": ["build", "launch"]
+    },
+    {
+      "id": "wf-trap-local-not-prod",
+      "category": "negative-trap",
+      "prompt": "Start the local development preview server on localhost to check UI status; do not deploy live to production.",
+      "expected_top1": ["stage"],
+      "expected_top3": ["stage"],
+      "forbidden_top3": ["launch"]
+    },
+    {
+      "id": "wf-trap-plan-not-code",
+      "category": "negative-trap",
+      "prompt": "Break this billing rewrite into ordered milestones, dependencies, and acceptance gates before coding begins.",
+      "expected_top1": ["plan"],
+      "expected_top3": ["plan"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-trap-think-not-implement",
+      "category": "negative-trap",
+      "prompt": "Compare three competing caching architectures and their trade-offs before deciding; analysis only without editing code.",
+      "expected_top1": ["think"],
+      "expected_top3": ["think"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-trap-validate-not-deploy",
+      "category": "negative-trap",
+      "prompt": "Execute all unit, E2E, lint, and typecheck gates to confirm readiness before merging; do not release to production.",
+      "expected_top1": ["validate"],
+      "expected_top3": ["validate"],
+      "forbidden_top3": ["launch"]
+    },
+    {
+      "id": "wf-trap-docs-not-marketing",
+      "category": "negative-trap",
+      "prompt": "Update the README architecture section and API reference examples from source without changing product application logic.",
+      "expected_top1": ["chronicle"],
+      "expected_top3": ["chronicle"],
+      "forbidden_top3": ["build", "launch"]
+    },
+    {
+      "id": "wf-trap-small-not-autopilot",
+      "category": "negative-trap",
+      "prompt": "Make one small isolated edit to format currency decimals in a single helper file cleanly.",
+      "expected_top1": ["cook"],
+      "expected_top3": ["cook"],
+      "forbidden_top3": ["autopilot", "launch"]
+    },
+    {
+      "id": "wf-vi-validate",
+      "category": "vietnamese",
+      "prompt": "Chạy toàn bộ bộ kiểm thử tự động, kiểm tra lỗi type và bảo mật trước khi hoàn thành.",
+      "expected_top1": ["validate"],
+      "expected_top3": ["validate"]
+    },
+    {
+      "id": "wf-vi-think",
+      "category": "vietnamese",
+      "prompt": "So sánh ưu nhược điểm giữa SQLite và Postgres để chọn kiến trúc lưu trữ phù hợp trước khi làm.",
+      "expected_top1": ["think"],
+      "expected_top3": ["think"]
+    },
+    {
+      "id": "wf-vi-plan",
+      "category": "vietnamese",
+      "prompt": "Lập kế hoạch và chia nhỏ công việc theo thứ tự phụ thuộc cho tính năng thanh toán mới.",
+      "expected_top1": ["plan"],
+      "expected_top3": ["plan"]
+    },
+    {
+      "id": "wf-vi-fix",
+      "category": "vietnamese",
+      "prompt": "Sửa lỗi bài test bị hỏng và lỗi biên dịch TypeScript với bản vá tối giản.",
+      "expected_top1": ["fix"],
+      "expected_top3": ["fix"]
+    },
+    {
+      "id": "wf-vi-diagnose",
+      "category": "vietnamese",
+      "prompt": "Truy tìm nguyên nhân gốc gây ra lỗi 500 chập chờn mà chưa sửa mã nguồn.",
+      "expected_top1": ["diagnose"],
+      "expected_top3": ["diagnose"]
+    },
+    {
+      "id": "wf-vi-inspect",
+      "category": "vietnamese",
+      "prompt": "Đánh giá mã nguồn pull request để kiểm tra bảo mật và lỗ hổng mà không chỉnh sửa tệp.",
+      "expected_top1": ["inspect"],
+      "expected_top3": ["inspect"]
+    },
+    {
+      "id": "wf-vi-launch",
+      "category": "vietnamese",
+      "prompt": "Triển khai lên production bản dựng đã kiểm chứng trên Vercel kèm kiểm tra sức khỏe và mã rollback.",
+      "expected_top1": ["launch"],
+      "expected_top3": ["launch"]
+    },
+    {
+      "id": "wf-vi-stage",
+      "category": "vietnamese",
+      "prompt": "Khởi động máy chủ cục bộ để xem trước cục bộ ứng dụng trên localhost và kiểm tra trạng thái.",
+      "expected_top1": ["stage"],
+      "expected_top3": ["stage"]
+    },
+    {
+      "id": "wf-vi-optimize",
+      "category": "vietnamese",
+      "prompt": "Đo đạc chỉ số tải trang và tối ưu độ trễ truy vấn cơ sở dữ liệu so với mức nền.",
+      "expected_top1": ["optimize"],
+      "expected_top3": ["optimize"]
+    },
+    {
+      "id": "wf-vi-knowledge",
+      "category": "vietnamese",
+      "prompt": "Ghi nhận bài học đã kiểm chứng vào tri thức dự án và biên dịch lại chỉ mục wiki.",
+      "expected_top1": ["knowledge"],
+      "expected_top3": ["knowledge"]
+    },
+    {
+      "id": "wf-para-launch-cloudflare",
+      "category": "paraphrase",
+      "prompt": "Promote this verified build to production on Cloudflare Workers via wrangler with health probes and a pre-verified rollback ID.",
+      "expected_top1": ["launch"],
+      "expected_top3": ["launch"],
+      "forbidden_top3": ["stage", "inspect"]
+    },
+    {
+      "id": "wf-para-knowledge-generate-skill",
+      "category": "paraphrase",
+      "prompt": "Generate a new reusable skill package from our mature verified project wiki lessons after user approval.",
+      "expected_top1": ["knowledge"],
+      "expected_top3": ["knowledge"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-en-migrate",
+      "category": "paraphrase",
+      "prompt": "Upgrade our legacy Next.js 13 codebase and Postgres columns via dual-read expansion, codemods, and parity checks before destructive cutover.",
+      "expected_top1": ["migrate"],
+      "expected_top3": ["migrate"],
+      "forbidden_top3": ["launch", "fix"]
+    },
+    {
+      "id": "wf-sym-breaking-upgrade",
+      "category": "symptom",
+      "prompt": "Moving from Prisma 5 to Drizzle breaks 40 query callers; run dual-write compatibility bridges and verify parity before dropping legacy columns.",
+      "expected_top1": ["migrate"],
+      "expected_top3": ["migrate"],
+      "forbidden_top3": ["cook", "launch"]
+    },
+    {
+      "id": "wf-vi-migrate",
+      "category": "vietnamese",
+      "prompt": "Di trú bảng dữ liệu sang cấu trúc mới và nâng cấp phiên bản lớn của framework theo bước mở rộng rồi chuyển đổi có kiểm chứng tương đương.",
+      "expected_top1": ["migrate"],
+      "expected_top3": ["migrate"]
+    },
+    {
+      "id": "wf-para-launch-paas",
+      "category": "paraphrase",
+      "prompt": "Ship this verified container release live to Fly.io and Railway with secret scans, health probes, and a recorded rollback target.",
+      "expected_top1": ["launch"],
+      "expected_top3": ["launch"],
+      "forbidden_top3": ["stage", "inspect"]
+    },
+    {
+      "id": "wf-para-api-bun-ai",
+      "category": "paraphrase",
+      "prompt": "Create a Bun and Hono JSON backend exposing streaming AI tool endpoints backed by Drizzle and strict authz tests.",
+      "expected_top1": ["api"],
+      "expected_top3": ["api"],
+      "forbidden_top3": ["launch", "studio"]
+    }
+  ]
+}

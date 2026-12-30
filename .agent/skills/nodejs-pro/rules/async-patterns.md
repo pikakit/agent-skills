@@ -1,261 +1,96 @@
 ---
-title: Node.js Async and Cancellation Patterns
+title: Node.js Async, AbortSignal, Streams, and Pooled Workers
+summary: Bound all outbound I/O with AbortSignal.timeout() and AbortSignal.any(), stream large payloads, monitor event-loop delay, and run CPU work in a bounded reusable worker pool instead of per-request new Worker().
 kind: reference
 impact: high
-tags: [nodejs, async, cancellation]
+tags: [nodejs, async, cancellation, worker-threads, streams]
 applies_to: [nodejs, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Node.js Asynchronous Work
+  - title: Node.js Overview of Blocking vs Non-Blocking
     url: https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking
-  - title: Node.js AbortController API
-    url: https://nodejs.org/api/globals.html#class-abortcontroller
+  - title: Node.js Global AbortSignal API
+    url: https://nodejs.org/api/globals.html
+  - title: Node.js Worker Threads Documentation
+    url: https://nodejs.org/api/worker_threads.html
 ---
 
-# Async Patterns
-
-> Node.js is async-first. **The event loop is everything.** Block it and your entire server stops.
-
-## Scope
-
-Apply to promise composition, cancellation, deadlines, streams, event-loop protection, worker threads, and concurrency limits.
+# Node.js Async, AbortSignal, Streams, and Pooled Workers
 
 ## Guidance
 
----
+### 1. Promise Composition Selection
 
-## When to Use Each
+| Pattern | Use When |
+|---|---|
+| `async/await` | Sequential steps with data dependency |
+| `Promise.all` | Independent parallel calls where all must succeed (cap concurrency for large batches) |
+| `Promise.allSettled` | Best-effort fan-out (notifications, multi-sink telemetry) where partial failure is acceptable |
+| `Promise.any` | First successful response across redundant mirrors |
 
-| Pattern | Use When | Example |
-|---------|----------|---------|
-| `async/await` | Sequential operations | Fetch user → fetch orders |
-| `Promise.all` | Parallel, all must succeed | Fetch user AND orders simultaneously |
-| `Promise.allSettled` | Parallel, some can fail | Send notifications to multiple channels |
-| `Promise.race` | First response wins | Timeout pattern |
-| `Promise.any` | First success wins | Try multiple CDNs |
+### 2. Modern Cancellation and Timeouts (`AbortSignal.timeout` + `AbortSignal.any`)
 
----
-
-## Code Examples
-
-### Sequential (when order matters)
+Avoid manual `setTimeout` + `AbortController` boilerplate and combine client disconnect signals with hard server deadlines:
 
 ```typescript
-// ✅ Each step depends on the previous
-async function processOrder(orderId: string) {
-  const order = await getOrder(orderId)
-  const payment = await chargePayment(order.total)
-  const confirmation = await sendConfirmation(order.email, payment.id)
-  return confirmation
+export async function fetchWithDeadline<T>(
+  url: string,
+  requestSignal?: AbortSignal,
+  timeoutMs = 5_000,
+): Promise<T> {
+  const signal = requestSignal
+    ? AbortSignal.any([requestSignal, AbortSignal.timeout(timeoutMs)])
+    : AbortSignal.timeout(timeoutMs);
+
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`Upstream HTTP ${response.status}`);
+  return (await response.json()) as T;
 }
 ```
 
-### Parallel (independent operations)
+### 3. Streams for Large Payloads
+
+Never buffer gigabyte files or full DB exports into RAM (`fs.readFile` / array accumulation):
 
 ```typescript
-// ❌ Waterfall — 3 sequential network calls
-async function getDashboard(userId: string) {
-  const user = await getUser(userId)        // 200ms
-  const orders = await getOrders(userId)    // 300ms
-  const stats = await getStats(userId)      // 150ms
-  return { user, orders, stats }            // Total: 650ms
-}
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
 
-// ✅ Parallel — all at once
-async function getDashboard(userId: string) {
-  const [user, orders, stats] = await Promise.all([
-    getUser(userId),       // 200ms
-    getOrders(userId),     // 300ms  } Total: 300ms (longest)
-    getStats(userId),      // 150ms
-  ])
-  return { user, orders, stats }
-}
-```
-
-### Partial failure tolerance
-
-```typescript
-// ✅ Send to all channels, don't fail if one channel is down
-async function notifyAll(userId: string, message: string) {
-  const results = await Promise.allSettled([
-    sendEmail(userId, message),
-    sendPush(userId, message),
-    sendSMS(userId, message),
-  ])
-
-  const failures = results.filter(r => r.status === 'rejected')
-  if (failures.length > 0) {
-    logger.warn({ failures }, 'Some notifications failed')
-  }
-}
-```
-
----
-
-## AbortController (Timeouts + Cancellation)
-
-```typescript
-// Timeout a fetch request
-async function fetchWithTimeout(url: string, timeoutMs = 5000) {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), timeoutMs)
-
-  try {
-    const response = await fetch(url, { signal: controller.signal })
-    return await response.json()
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error(`Request to ${url} timed out after ${timeoutMs}ms`)
-    }
-    throw err
-  } finally {
-    clearTimeout(timeout)
-  }
-}
-
-// Cancel on user disconnect (Fastify)
-app.get('/long-operation', async (request, reply) => {
-  const result = await longOperation({ signal: request.raw.signal })
-  return result
-  // If client disconnects, signal is aborted → operation cancelled
-})
-```
-
----
-
-## Streams (Large Data)
-
-```typescript
-// ❌ Load entire file into memory
-const data = await fs.readFile('huge-file.csv', 'utf-8')
-const lines = data.split('\n') // 2GB in memory!
-
-// ✅ Stream line by line
-import { createReadStream } from 'node:fs'
-import { createInterface } from 'node:readline'
-
-async function processCSV(filePath: string) {
-  const stream = createReadStream(filePath)
-  const rl = createInterface({ input: stream })
-
+export async function processCsvLines(filePath: string, onLine: (line: string) => Promise<void>) {
+  const rl = createInterface({ input: createReadStream(filePath), crlfDelay: Infinity });
   for await (const line of rl) {
-    await processLine(line) // Constant memory usage
+    await onLine(line); // Backpressure-aware constant memory
   }
 }
-
-// ✅ Stream API response (Fastify)
-app.get('/export', async (request, reply) => {
-  const cursor = db.query.users.findMany().cursor()
-  reply.type('application/json')
-
-  for await (const batch of cursor) {
-    reply.raw.write(JSON.stringify(batch))
-  }
-  reply.raw.end()
-})
 ```
 
----
+### 4. Pooled Worker Threads for CPU-Bound Work (Never Per-Request `new Worker()`)
 
-## Worker Threads (CPU-Bound Work)
+Spawning `new Worker()` inside an HTTP route allocates a brand-new V8 isolate per request, causing memory exhaustion and severe latency spikes under load. Always create a **bounded worker pool** once at startup (e.g., `piscina` or a fixed pool sized to `Math.max(1, availableParallelism() - 1)`) and pass `signal` + `maxQueue` limits:
 
 ```typescript
-// ❌ Blocks event loop — entire server freezes
-app.get('/hash', async (request) => {
-  const hash = computeExpensiveHash(request.body.data) // 2 seconds blocking
-  return { hash }
-})
+import { availableParallelism } from 'node:os';
+import Piscina from 'piscina';
 
-// ✅ Offload to worker thread
-import { Worker } from 'node:worker_threads'
+export const cpuPool = new Piscina({
+  filename: new URL('./workers/hash-worker.js', import.meta.url).href,
+  minThreads: 1,
+  maxThreads: Math.max(1, availableParallelism() - 1),
+  maxQueue: 200, // Shed load with backpressure instead of OOM
+});
 
-function runInWorker<T>(workerPath: string, data: unknown): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(workerPath, { workerData: data })
-    worker.on('message', resolve)
-    worker.on('error', reject)
-  })
-}
-
-app.get('/hash', async (request) => {
-  const hash = await runInWorker('./workers/hash.ts', request.body.data)
-  return { hash } // Event loop stays free
-})
+// Route handler delegates to the bounded pool with cancellation:
+// const hash = await cpuPool.run(payload, { signal });
+// On SIGTERM: await cpuPool.destroy();
 ```
 
-```typescript
-// workers/hash.ts
-import { parentPort, workerData } from 'node:worker_threads'
+### 5. Event-Loop Monitoring and Anti-Patterns
 
-const result = computeExpensiveHash(workerData)
-parentPort?.postMessage(result)
-```
+Monitor lag in production via `monitorEventLoopDelay({ resolution: 20 })` from `node:perf_hooks`.
 
----
-
-## Event Loop Protection
-
-```
-I/O-bound (event loop handles well):
-├── Database queries      → async/await
-├── HTTP requests         → async/await
-├── File system           → fs.promises (never Sync!)
-└── Network operations    → async/await
-
-CPU-bound (blocks event loop):
-├── Crypto (hashing)      → worker threads
-├── Image processing      → worker threads or external service
-├── JSON parse (>1MB)     → streaming parser
-├── Complex calculations  → worker threads
-└── Compression           → zlib.promises or worker
-```
-
-### Detect Blocking
-
-```typescript
-// Detect event loop lag (monitoring)
-import { monitorEventLoopDelay } from 'node:perf_hooks'
-
-const histogram = monitorEventLoopDelay({ resolution: 20 })
-histogram.enable()
-
-setInterval(() => {
-  const p99 = histogram.percentile(99) / 1e6 // Convert to ms
-  if (p99 > 100) {
-    logger.warn({ p99Ms: p99 }, 'Event loop lag detected')
-  }
-  histogram.reset()
-}, 5000)
-```
-
----
-
-## Anti-Patterns
-
-| ❌ Don't | ✅ Do |
-|---------|-------|
-| `fs.readFileSync` in production | `fs.promises.readFile` |
-| Sequential awaits for independent data | `Promise.all` |
-| No timeout on external calls | `AbortController` with timeout |
-| Load large files into memory | Stream processing |
-| CPU work on main thread | Worker threads |
-| Ignore `unhandledRejection` | Handle or crash process |
-
----
-
-## Verification
-
-Test cancellation, timeout, partial failure, bounded fan-out, stream backpressure, worker termination, and shutdown. Measure event-loop delay and memory under representative concurrency; reject unbounded queues and detached promises.
-
-## Related
-
-| File | When to Read |
-|------|-------------|
-| [error-handling.md](error-handling.md) | Async error catching patterns |
-| [architecture-patterns.md](architecture-patterns.md) | Where async code lives in layers |
-| [testing-strategy.md](testing-strategy.md) | Testing async code |
-| [runtime-modules.md](runtime-modules.md) | node: prefix for built-in modules |
-
----
-
-⚡ PikaKit v3.9.224
+| Don't | Do |
+|---|---|
+| `fs.readFileSync` / heavy sync crypto on request paths | `node:fs/promises` and bounded worker pools |
+| `new Worker()` inside every request handler | Reusable bounded pool (`Piscina` / fixed pool) with `maxQueue` |
+| Un-timeouted `fetch(url)` | `AbortSignal.any([reqSignal, AbortSignal.timeout(ms)])` |
+| Unbounded `Promise.all(10000Items.map(...))` | Bounded concurrency queue/semaphore |

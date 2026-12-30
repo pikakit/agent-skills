@@ -7,17 +7,13 @@
   - "organization"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
   - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+    "title": "React Reference Overview"
 ---
 
 # Organize by feature, not by type. Features directory structure.
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
 
 ## Guidance
 

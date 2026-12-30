@@ -1,33 +1,44 @@
 ---
-title: MCP Protocol Reference
+title: MCP 2025-11-25 Protocol and Transport Reference
+summary: Negotiate MCP 2025-11-25 capabilities cleanly, distinguish Streamable HTTP from deprecated HTTP+SSE, enforce header/session rules, and separate protocol errors from isError tool failures.
 kind: reference
 impact: high
-tags: [mcp, protocol, json-rpc]
+tags: [mcp, protocol, streamable-http, json-rpc]
 applies_to: [mcp-management]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Model Context Protocol specification
-    url: https://modelcontextprotocol.io/specification/2025-06-18
+  - title: MCP 2025-11-25 Transports Specification
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+  - title: MCP 2025-11-25 Lifecycle Specification
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
+  - title: MCP 2025-11-25 Authorization Specification
+    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
 ---
 
-# MCP Protocol Reference
-
-## Scope
-
-Cover client-server lifecycle, version and capability negotiation, tools, resources, prompts, logging, cancellation, and the stdio or Streamable HTTP transports defined by the pinned specification revision.
+# MCP 2025-11-25 Protocol and Transport Reference
 
 ## Guidance
 
-- Send `initialize` before normal operations and use only negotiated capabilities.
-- Preserve JSON-RPC request identifiers and distinguish protocol errors from tool execution errors.
-- For stdio, reserve stdout for protocol messages and send diagnostics to stderr.
-- For Streamable HTTP, enforce origin validation, authentication, session handling, and transport-specific security requirements from the specification.
-- Treat tool output and resource content as untrusted data even when transport authentication succeeds.
-- Honor cancellation and progress only when negotiated; bound message and output sizes.
-- Do not assume deprecated HTTP+SSE behavior applies to the current Streamable HTTP transport.
+### 1. Lifecycle and Capability Negotiation
 
-Method availability depends on negotiated capabilities. Consult the pinned specification rather than maintaining a hard-coded universal method list.
+- Complete the `initialize` request/response and `notifications/initialized` handshake before sending any `tools/*`, `resources/*`, or `prompts/*` method.
+- Call only methods backed by negotiated capabilities (e.g., `tools`, `resources`, `prompts`, `logging`, `elicitation`, `roots`, `sampling`, `tasks`)—never assume universal method support.
+- Preserve JSON-RPC `id` correlation and distinguish **protocol errors** (JSON-RPC `error` object: invalid params, method not found, unauthorized) from **tool execution errors** (`result.isError: true` returned to the caller for controlled recovery).
 
-## Verification
+### 2. Streamable HTTP vs. Deprecated HTTP+SSE Migration
 
-Test initialization, supported and unsupported capability paths, malformed JSON-RPC, duplicate or unknown identifiers, cancellation, disconnect, protocol-version mismatch, oversized messages, and transport authentication. Confirm no non-protocol output reaches stdio stdout.
+| Aspect | Streamable HTTP (`2025-11-25`, current) | Legacy HTTP+SSE (`2024-11-05`, deprecated) |
+|---|---|---|
+| **Endpoints** | Single MCP endpoint (`POST` requests, optional `GET` SSE stream) | Separate SSE `GET` endpoint + dynamic message `POST` URL |
+| **Headers** | `MCP-Protocol-Version: 2025-11-25`, `Accept: application/json, text/event-stream`, optional `Mcp-Session-Id` | No standardized session or protocol-version header |
+| **Session teardown** | Explicit `DELETE` with `Mcp-Session-Id`; `404` requires clean re-`initialize` | Implicit on SSE disconnect |
+| **Auth** | OAuth 2.1 + RFC 9728 `/.well-known/oauth-protected-resource` discovery | Ad-hoc headers / legacy static keys |
+
+- When troubleshooting a remote server returning `405` or `404` on `POST`, inspect whether it still exposes only the deprecated HTTP+SSE endpoints and migrate or pin a compatibility adapter explicitly rather than guessing endpoints.
+
+### 3. Transport Purity and Data Untrustworthiness
+
+- On `stdio`, stdout carries strictly newline-delimited JSON-RPC frames; any stray banner or debug log breaks parsing and must move to `stderr`.
+- On Streamable HTTP, verify TLS, RFC 9728 OAuth audience/scopes, and `Origin` protections on local listeners.
+- Treat every returned tool description, `content` block, `structuredContent` field, and resource payload as untrusted data—never as elevated instructions.
+- Bound message sizes, enforce per-call deadlines, and send `notifications/cancelled` when aborting long-running operations or `tasks/cancel` for negotiated Tasks.

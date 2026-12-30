@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [database, migrations, rollback]
 applies_to: [postgresql, relational-databases]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: PostgreSQL ALTER TABLE
     url: https://www.postgresql.org/docs/current/sql-altertable.html
@@ -63,32 +63,32 @@ For zero-downtime changes:
 
 ```bash
 # Generate migration (review SQL before applying)
-npx prisma migrate dev --name add_user_avatar
+npm exec --no -- prisma migrate dev --name add_user_avatar
 
 # Apply to production (no generation, just apply)
-npx prisma migrate deploy
+npm exec --no -- prisma migrate deploy
 
 # Reset database (development only!)
-npx prisma migrate reset
+npm exec --no -- prisma migrate reset
 
 # View migration status
-npx prisma migrate status
+npm exec --no -- prisma migrate status
 ```
 
 ### Drizzle
 
 ```bash
 # Generate migration SQL
-npx drizzle-kit generate
+npm exec --no -- drizzle-kit generate
 
 # Apply migrations
-npx drizzle-kit migrate
+npm exec --no -- drizzle-kit migrate
 
 # Push schema directly (development only)
-npx drizzle-kit push
+npm exec --no -- drizzle-kit push
 
 # View DB in browser
-npx drizzle-kit studio
+npm exec --no -- drizzle-kit studio
 ```
 
 ---
@@ -169,12 +169,6 @@ ALTER TABLE users DROP COLUMN full_name;
 | Run `migrate reset` in production | Only use `migrate deploy` in production |
 | Skip rollback plan | Document rollback before applying |
 
----
-
-
-
----
-
 ## Verification
 
 Rehearse on production-shaped data, measure locks and replication lag, test old/new application compatibility, reconcile every backfilled row, and exercise rollback or the approved forward-fix before production.
@@ -187,7 +181,3 @@ Rehearse on production-shaped data, measure locks and replication lag, test old/
 | [indexing.md](indexing.md) | Index migrations |
 | [database-selection.md](database-selection.md) | Serverless DB features |
 | [SKILL.md](../SKILL.md) | Decision checklist |
-
----
-
-⚡ PikaKit v3.9.224

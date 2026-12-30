@@ -4,7 +4,7 @@ kind: decision
 impact: critical
 tags: [authentication, authorization, architecture]
 applies_to: [web, mobile, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: NIST Digital Identity Guidelines
     url: https://pages.nist.gov/800-63-4/

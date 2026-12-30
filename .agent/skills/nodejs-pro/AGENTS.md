@@ -1,20 +1,26 @@
 # Nodejs Pro Agent Rules
 
-> Generated from 8 source rules for nodejs-pro v4.0.0. Do not edit directly.
+> Generated from 9 source rules for nodejs-pro v4.0.0. Do not edit directly.
 
 ## Mandatory Rules
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| high | reference | [Node.js Service Boundaries](references/AGENTS.full.md#rule-architecture-patterns) | Layered separation is not bureaucracy — it's testability, swappability, and clarity. |
-| high | reference | [Node.js Async and Cancellation Patterns](references/AGENTS.full.md#rule-async-patterns) | Node.js is async-first. **The event loop is everything.** Block it and your entire server stops. |
-| high | decision | [Node.js Service Architecture Decision](references/AGENTS.full.md#rule-engineering-spec) | Use the smallest maintained framework that satisfies transport, plugin, lifecycle, and deployment requirements. Keep domain logic independent of HTTP objects. Validate at boundaries, propagate cancell |
-| high | reference | [Node.js Error Handling](references/AGENTS.full.md#rule-error-handling) | Every error must be caught, classified, and communicated. **No silent failures.** |
-| high | reference | [Node.js Framework Selection](references/AGENTS.full.md#rule-framework-selection) | Choose framework by deployment target and team context. **Never default to Express for new projects.** |
-| high | reference | [Node.js Runtime and Modules](references/AGENTS.full.md#rule-runtime-modules) | Use ESM for new projects. Use `node:` prefixes. Match TypeScript execution to the supported Node release. |
-| high | reference | [Node.js Testing Strategy](references/AGENTS.full.md#rule-testing-strategy) | Test the right things: critical paths, edge cases, error handling. **Don't test framework code.** |
-| critical | reference | [Node.js Validation and Security](references/AGENTS.full.md#rule-validation-security) | Validate at boundary. Trust nothing. **Every input is hostile until proven otherwise.** |
+| high | reference | [Node.js Service Boundaries](rules/architecture-patterns.md) | Separate HTTP transport controllers, framework-agnostic domain services, and repository adapters with unidirectional dependencies and explicit manual DI scaled to service size. |
+| high | reference | [Node.js Async, AbortSignal, Streams, and Pooled Workers](rules/async-patterns.md) | Bound all outbound I/O with AbortSignal.timeout() and AbortSignal.any(), stream large payloads, monitor event-loop delay, and run CPU work in a bounded reusable worker pool instead of per-request new  |
+| high | decision | [Node.js Service Architecture Decision](rules/engineering-spec.md) | Choose the smallest maintained framework matching deployment targets, isolate domain logic from HTTP, enforce boundary schemas, propagate AbortSignal deadlines, pool CPU workers, and handle graceful s |
+| high | reference | [Node.js Error Handling and Structured Logging](rules/error-handling.md) | Classify operational vs programmer errors with typed AppError subclasses, translate them centrally in Fastify, Hono, or Express 5, redact client responses, and log structured JSON with Pino. |
+| high | reference | [Node.js Framework Selection](rules/framework-selection.md) | Select Hono for edge/multi-runtime APIs, Fastify for schema-driven Node servers, NestJS for large modular teams, and Express 5 for legacy ecosystems using real workload constraints rather than synthet |
+| high | reference | [Node.js 22/24 Runtime, ESM, Import Attributes, and Native TypeScript](rules/runtime-modules.md) | Use ESM with node: prefixes, Import Attributes (with { type: 'json' }), import.meta.dirname, Node 22.18+/24 unflagged native TypeScript with erasableSyntaxOnly, and built-in fetch/WebSocket/AbortSigna |
+| high | reference | [Node.js Testing Strategy](rules/testing-strategy.md) | Test critical domain logic, error paths, and HTTP boundaries with Vitest or node:test using strictly typed narrow mock interfaces instead of as any casts. |
+| critical | reference | [Node.js Validation and Security](rules/validation-security.md) | Validate all HTTP inputs and startup environment variables at the boundary with Zod or Valibot, enforce explicit CORS, rate limits, security headers, parameterized SQL, and secret redaction. |
+
+## Reference & Stack-Specific Rules
+
+| Impact | Kind | Rule | Requirement |
+|---|---|---|---|
+| standard | reference | [JavaScript Runtime Deltas (Bun and Deno vs. Node.js)](rules/js-runtimes-bun-deno.md) | Account for Bun and Deno differences from Node.js across lockfiles, native SQLite, native TypeScript, Deno npm/jsr specifiers and permission flags, and Node compatibility verification in CI. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

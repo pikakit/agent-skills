@@ -6,8 +6,8 @@
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| critical | process | [Transactional diagnostic gate](references/AGENTS.full.md#rule-engineering-spec) | - Resolve a real project directory and its local TypeScript compiler. |
+| critical | process | [Transactional diagnostic gate](rules/engineering-spec.md) | Execute the compiler through `process.execPath` with an argument array (`--noEmit --pretty false -p <config>`) and `shell: false`. |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

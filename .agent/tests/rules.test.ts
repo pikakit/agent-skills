@@ -34,7 +34,14 @@ metadata:
 `;
 }
 
-function rule(file: string, topic: string): string {
+function todayIso(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function rule(file: string, topic: string, reviewedDate = todayIso()): string {
   const id = file.slice(0, -3).toLowerCase();
   return `---
 id: ${id}
@@ -50,7 +57,7 @@ coordinates_with:
   skills: [fixture-skill]
   workflows: [build]
   knowledge: [.agent/knowledge/_index.md]
-last_reviewed: 2026-09-29
+last_reviewed: ${reviewedDate}
 review_interval_days: 90
 sources:
   - internal_ref: ../standards/governance.md
@@ -61,7 +68,7 @@ Use the schema-validated contract. Run \`npm run validate\` and route through \`
 `;
 }
 
-async function fixtureRepository(): Promise<Fixture> {
+async function fixtureRepository(reviewedDate = todayIso()): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), 'pikakit-global-rules-'));
   const rules = join(root, '.agent', 'rules');
   const standards = join(root, '.agent', 'standards');
@@ -86,7 +93,7 @@ async function fixtureRepository(): Promise<Fixture> {
   await writeFile(join(root, '.agent', 'knowledge', '_index.md'), '# Index\n', 'utf8');
   await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { validate: 'node validate.mjs' } }), 'utf8');
   for (const [index, file] of RULE_FILES.entries()) {
-    await writeFile(join(rules, file), rule(file, `topic-${index + 1}`), 'utf8');
+    await writeFile(join(rules, file), rule(file, `topic-${index + 1}`, reviewedDate), 'utf8');
   }
   const migration = join(standards, 'rule-migration-map.json');
   await writeFile(migration, JSON.stringify({
@@ -121,7 +128,7 @@ async function capture<T>(action: () => T | Promise<T>): Promise<{ value: T; std
 }
 
 test('global rule audit accepts a complete schema-v2 ruleset', async () => {
-  const fixture = await fixtureRepository();
+  const fixture = await fixtureRepository('2026-09-29');
   const report = auditGlobalRules(fixture.root, new Date('2026-09-29T12:00:00Z'));
   assert.equal(report.status, 'passed');
   assert.equal(report.rules, 5);
@@ -136,7 +143,7 @@ test('global rule parser fails closed for empty, malformed, stale, and oversized
   assert.match(
     auditGlobalRuleContent(
       'GEMINI.md',
-      valid.replace('last_reviewed: 2026-09-29', 'last_reviewed: 2020-01-01'),
+      valid.replace(/last_reviewed: \d{4}-\d{2}-\d{2}/, 'last_reviewed: 2020-01-01'),
       fixture.root,
       new Date('2026-09-29T12:00:00Z'),
     ).issues.join('\n'),
@@ -145,7 +152,7 @@ test('global rule parser fails closed for empty, malformed, stale, and oversized
   assert.match(
     auditGlobalRuleContent(
       'GEMINI.md',
-      valid.replace('last_reviewed: 2026-09-29', 'last_reviewed: 2099-01-01'),
+      valid.replace(/last_reviewed: \d{4}-\d{2}-\d{2}/, 'last_reviewed: 2099-01-01'),
       fixture.root,
       new Date('2026-09-29T12:00:00Z'),
     ).issues.join('\n'),
@@ -193,7 +200,7 @@ test('global rule audit validates coordination, commands, routes, sources, and s
 });
 
 test('global rule audit rejects duplicate topic ownership and incomplete migration coverage', async () => {
-  const fixture = await fixtureRepository();
+  const fixture = await fixtureRepository('2026-09-29');
   const autopilotPath = join(fixture.rules, 'autopilot.md');
   const autopilot = await readFile(autopilotPath, 'utf8');
   await writeFile(autopilotPath, autopilot.replace('topic-3', 'topic-1'), 'utf8');

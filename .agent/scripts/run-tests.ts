@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TEST_ROOT = join(ROOT, '.agent', 'tests');
@@ -40,8 +40,8 @@ async function main(): Promise<void> {
   }
 
   const require = createRequire(import.meta.url);
-  const tsxCli = require.resolve('tsx/cli');
-  const child = spawn(process.execPath, [tsxCli, '--test', ...testFiles], {
+  const tsxImport = pathToFileURL(require.resolve('tsx')).href;
+  const child = spawn(process.execPath, ['--import', tsxImport, '--test', ...testFiles], {
     cwd: ROOT,
     env: { ...process.env, NO_COLOR: '1' },
     shell: false,

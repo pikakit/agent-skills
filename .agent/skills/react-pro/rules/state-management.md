@@ -1,109 +1,152 @@
 ---
-"title": "Zustand & React Query State Management"
-"kind": "reference"
-"impact": "high"
-"tags":
-  - "zustand"
-  - "react-query"
-  - "tanstack"
-  - "state"
-  - "global"
-"applies_to":
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+title: Zustand and TanStack Query State Management
+kind: reference
+impact: high
+tags: [zustand, react-query, tanstack, state, selectors]
+applies_to: [web]
+last_reviewed: "2026-12-30"
+sources:
+  - title: React Managing State
+    url: https://react.dev/learn/managing-state
+  - title: TanStack Query React Overview
+    url: https://tanstack.com/query/latest/docs/framework/react/overview
 ---
 
-# Zustand & React Query State Management
+# Zustand & TanStack Query State Management
 
 ## Scope
 
-Apply this guidance only to the declared platforms and repository-confirmed versions.
+Apply to separating client UI state (Zustand) from asynchronous server state (TanStack Query) in React 18/19 web apps. Never persist auth tokens, session secrets, or PII in browser `localStorage` via `zustand/middleware` `persist` — keep credentials in `HttpOnly; Secure; SameSite` cookies managed by the backend.
 
 ## Guidance
 
-# State Management Patterns
+### Zustand for Shared Non-Sensitive UI State (Atomic Selectors)
 
-> Zustand for global client state, React Query for server state.
-
----
-
-## Zustand (Global State)
+Persist only harmless client preferences (sidebar collapse state, density, filter presets). Always subscribe with **atomic selectors** (`useStore(s => s.field)`) so unrelated updates do not trigger re-renders:
 
 ```tsx
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
-interface AuthStore {
-  user: User | null
-  token: string | null
-  login: (email: string, password: string) => Promise<void>
-  logout: () => void
+interface FilterStore {
+  sidebarOpen: boolean;
+  query: string;
+  status: 'all' | 'active' | 'archived';
+  toggleSidebar: () => void;
+  setQuery: (query: string) => void;
+  setStatus: (status: FilterStore['status']) => void;
+  reset: () => void;
 }
 
-const useAuthStore = create<AuthStore>()(
+export const useFilterStore = create<FilterStore>()(
   persist(
     (set) => ({
-      user: null,
-      token: null,
-      login: async (email, password) => {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-          headers: { 'Content-Type': 'application/json' },
-        })
-        const { user, token } = await res.json()
-        set({ user, token })
-      },
-      logout: () => set({ user: null, token: null }),
+      sidebarOpen: true,
+      query: '',
+      status: 'all',
+      toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+      setQuery: (query) => set({ query }),
+      setStatus: (status) => set({ status }),
+      reset: () => set({ query: '', status: 'all' }),
     }),
-    { name: 'auth-storage' }
-  )
-)
+    {
+      name: 'ui-filters-v1',
+      // Persist only non-sensitive UI preferences (never auth tokens or PII)
+      partialize: (state) => ({ sidebarOpen: state.sidebarOpen }),
+    },
+  ),
+);
 
-// Usage — auto re-renders on change
-function NavBar() {
-  const { user, logout } = useAuthStore()
-  if (!user) return <LoginButton />
-  return <button onClick={logout}>{user.name}</button>
+// Atomic selectors — re-renders ONLY when the selected slice changes
+export function SearchToolbar() {
+  const query = useFilterStore((s) => s.query);
+  const setQuery = useFilterStore((s) => s.setQuery);
+
+  return (
+    <input
+      type="search"
+      value={query}
+      onChange={(e) => setQuery(e.target.value)}
+      placeholder="Filter items..."
+    />
+  );
 }
 ```
 
-## React Query (Server State)
+### TanStack Query for Server State (`useSuspenseQuery` vs `useQuery`)
+
+Always verify `res.ok` in `fetch` wrappers — `fetch` only rejects on network failures, NOT HTTP 4xx/5xx responses:
 
 ```tsx
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 
-function UserList() {
-  const { data: users, isLoading, error } = useQuery({
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+// 1. Default inside <ErrorBoundary><Suspense>: guaranteed data, no loading branches
+export function UserList() {
+  const { data: users } = useSuspenseQuery({
     queryKey: ['users'],
-    queryFn: () => fetch('/api/users').then(r => r.json()),
-    staleTime: 5 * 60 * 1000, // 5 min cache
-  })
+    queryFn: ({ signal }) => fetchJson<User[]>('/api/users', { signal }),
+    staleTime: 5 * 60 * 1000,
+  });
 
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
   const createUser = useMutation({
-    mutationFn: (data: UserCreate) =>
-      fetch('/api/users', { method: 'POST', body: JSON.stringify(data) }).then(r => r.json()),
+    mutationFn: (payload: UserCreate) =>
+      fetchJson<User>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
-  })
-
-  if (isLoading) return <Skeleton />
-  if (error) return <ErrorMessage error={error} />
+  });
 
   return (
     <div>
-      {users.map((u: User) => <UserCard key={u.id} user={u} />)}
-      <button onClick={() => createUser.mutate({ name: 'New User' })}>
+      {users.map((u) => <UserCard key={u.id} user={u} />)}
+      <button
+        type="button"
+        disabled={createUser.isPending}
+        onClick={() => createUser.mutate({ name: 'New User' })}
+      >
         {createUser.isPending ? 'Creating...' : 'Add User'}
       </button>
     </div>
-  )
+  );
+}
+
+// 2. Use useQuery when fetching is conditional (`enabled`) or inline status UI is needed
+export function OptionalUserSearch({ query }: { query: string }) {
+  const { data, isPending, error } = useQuery({
+    queryKey: ['users', 'search', query],
+    queryFn: ({ signal }) =>
+      fetchJson<User[]>(`/api/users?q=${encodeURIComponent(query)}`, { signal }),
+    enabled: query.trim().length >= 2,
+  });
+
+  if (isPending) return <p>Searching...</p>;
+  if (error) return <p role="alert">{error.message}</p>;
+  return <ul>{data.map((u) => <li key={u.id}>{u.name}</li>)}</ul>;
 }
 ```
 
+### Related
+
+| File | When to Read |
+|------|-------------|
+| [data-fetching.md](data-fetching.md) | Query keys, service layers, and Suspense boundaries |
+| [../SKILL.md](../SKILL.md) | State placement hierarchy and LLM red flags |
+
 ## Verification
 
-Cross-check version-sensitive details with the cited official source and verify the resulting behavior in the target environment.
+Confirm no auth tokens or secrets are written to `localStorage`, every Zustand consumer uses an atomic selector (or `useShallow`), every `fetch` checks `res.ok`, and `useSuspenseQuery` components are enclosed by both `ErrorBoundary` and `Suspense`.

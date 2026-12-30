@@ -1,0 +1,494 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Curated realistic routing benchmark independent of route IDs and verbatim trigger strings, spanning paraphrased English requests, real-world symptoms, multi-skill overlaps, negative-trigger traps, and Vietnamese developer queries.",
+  "cases": [
+    {
+      "id": "paraphrase-api-contract-evolution",
+      "category": "paraphrase",
+      "prompt": "Should our public billing service expose REST endpoints, GraphQL, or gRPC, and how do we evolve response payloads without breaking older clients?",
+      "expected_top1": ["api-architect"],
+      "expected_top3": ["api-architect"],
+      "forbidden_top3": ["data-modeler", "offensive-sec"]
+    },
+    {
+      "id": "paraphrase-auth-passkeys-totp",
+      "category": "paraphrase",
+      "prompt": "Help us build WebAuthn passkey sign-in with TOTP second-factor verification, session revocation, and rotating refresh tokens for our SaaS portal.",
+      "expected_top1": ["auth-patterns"],
+      "expected_top3": ["auth-patterns"],
+      "forbidden_top3": ["offensive-sec", "security-scanner"]
+    },
+    {
+      "id": "paraphrase-data-postgres-modeling",
+      "category": "paraphrase",
+      "prompt": "We need to model multi-tenant Postgres tables, pick composite B-tree keys, and roll out a zero-downtime column migration safely.",
+      "expected_top1": ["data-modeler"],
+      "expected_top3": ["data-modeler"],
+      "forbidden_top3": ["api-architect"]
+    },
+    {
+      "id": "paraphrase-cicd-canary-gates",
+      "category": "paraphrase",
+      "prompt": "Set up staged GitHub Actions build checks with automated canary traffic shifting, release approvals, and instant rollback criteria before going live.",
+      "expected_top1": ["cicd-pipeline"],
+      "expected_top3": ["cicd-pipeline"],
+      "forbidden_top3": ["git-workflow", "vercel-deploy"]
+    },
+    {
+      "id": "paraphrase-gitops-k8s-reconcile",
+      "category": "paraphrase",
+      "prompt": "Our platform team wants declarative Kubernetes cluster sync with Argo CD, automated drift remediation, and environment promotion across dev, staging, and prod.",
+      "expected_top1": ["gitops"],
+      "expected_top3": ["gitops"],
+      "forbidden_top3": ["vercel-deploy", "git-workflow"]
+    },
+    {
+      "id": "paraphrase-nextjs-rsc-revalidation",
+      "category": "paraphrase",
+      "prompt": "Our React SSR framework hydrates stale data across nested layout.tsx routes — how should we split server-only loaders from client islands and tag-based cache invalidation?",
+      "expected_top1": ["nextjs-pro"],
+      "expected_top3": ["nextjs-pro"],
+      "forbidden_top3": ["mobile-developer"]
+    },
+    {
+      "id": "paraphrase-python-typed-service",
+      "category": "paraphrase",
+      "prompt": "We are spinning up a typed Python microservice with Pydantic models, async background workers, and pytest suites — should we pick FastAPI or Django?",
+      "expected_top1": ["python-pro"],
+      "expected_top3": ["python-pro"],
+      "forbidden_top3": ["nodejs-pro"]
+    },
+    {
+      "id": "paraphrase-mcp-server-design",
+      "category": "paraphrase",
+      "prompt": "We want to build and expose our internal ticketing backend as a new Model Context Protocol server with strict JSON Schema tool definitions and usability evaluations.",
+      "expected_top1": ["mcp-builder"],
+      "expected_top3": ["mcp-builder"],
+      "forbidden_top3": ["mcp-management"]
+    },
+    {
+      "id": "paraphrase-google-adk-agents",
+      "category": "paraphrase",
+      "prompt": "Walk me through orchestrating sequential and parallel Python LLM agents using Google's Agent Development Kit with strongly typed tool callbacks.",
+      "expected_top1": ["google-adk-python"],
+      "expected_top3": ["google-adk-python"],
+      "forbidden_top3": ["nodejs-pro"]
+    },
+    {
+      "id": "paraphrase-seo-crawl-index",
+      "category": "paraphrase",
+      "prompt": "Googlebot is skipping half our product catalog pages — inspect canonical tags, XML sitemap coverage, robots rules, and JSON-LD rich snippets.",
+      "expected_top1": ["seo-optimizer"],
+      "expected_top3": ["seo-optimizer"],
+      "forbidden_top3": ["copywriting"]
+    },
+    {
+      "id": "paraphrase-conversion-messaging",
+      "category": "paraphrase",
+      "prompt": "Rewrite our pricing hero headline, onboarding email sequence, and signup CTA button messaging to lift free-to-paid conversions.",
+      "expected_top1": ["copywriting"],
+      "expected_top3": ["copywriting"],
+      "forbidden_top3": ["doc-templates"]
+    },
+    {
+      "id": "paraphrase-docs-readme-adr",
+      "category": "paraphrase",
+      "prompt": "Put together a repository onboarding guide, a release changelog template, an ADR record format, and a clean Mermaid sequence diagram.",
+      "expected_top1": ["doc-templates"],
+      "expected_top3": ["doc-templates"],
+      "forbidden_top3": ["copywriting"]
+    },
+    {
+      "id": "paraphrase-media-transcode-ffmpeg",
+      "category": "paraphrase",
+      "prompt": "Batch-convert these 4K MOV recordings into web-ready H.264 MP4s with FFmpeg, inspect stream metadata, and compress the WAV narration to Opus.",
+      "expected_top1": ["media-processing"],
+      "expected_top3": ["media-processing"],
+      "forbidden_top3": ["ai-artist"]
+    },
+    {
+      "id": "paraphrase-shell-unix-hardening",
+      "category": "paraphrase",
+      "prompt": "Tighten up our Ubuntu deployment bash automation with strict error flags, safe variable quoting, and POSIX portability verification.",
+      "expected_top1": ["shell-script"],
+      "expected_top3": ["shell-script"]
+    },
+    {
+      "id": "paraphrase-otel-telemetry-alerts",
+      "category": "paraphrase",
+      "prompt": "Add OpenTelemetry trace propagation across our checkout microservices, correlate structured logs with spans, and set error-budget alerting thresholds.",
+      "expected_top1": ["observability"],
+      "expected_top3": ["observability"],
+      "forbidden_top3": ["server-ops"]
+    },
+    {
+      "id": "paraphrase-governance-breaking-policy",
+      "category": "paraphrase",
+      "prompt": "Before we ship a schema-breaking change across our financial ledger boundary, what governance authority, risk tiering, and doctrine precedence rules apply?",
+      "expected_top1": ["code-constitution"],
+      "expected_top3": ["code-constitution"],
+      "forbidden_top3": ["code-review"]
+    },
+    {
+      "id": "paraphrase-verify-before-signoff",
+      "category": "paraphrase",
+      "prompt": "Before claiming this release ticket is finished, what fresh command output and objective proof must we run to justify signing off?",
+      "expected_top1": ["debug-pro/verification-before-completion"],
+      "expected_top3": ["debug-pro/verification-before-completion"],
+      "forbidden_top3": ["idea-storm"]
+    },
+    {
+      "id": "paraphrase-game-2d-sprites-physics",
+      "category": "paraphrase",
+      "prompt": "How should we pack sprite atlases, layer orthogonal grid maps, and lock a fixed-step collision loop for our pixel-art side-scroller?",
+      "expected_top1": ["game-development"],
+      "expected_top3": ["game-development"],
+      "forbidden_top3": ["react-pro"]
+    },
+    {
+      "id": "symptom-nodejs-event-loop-stall",
+      "category": "symptom",
+      "prompt": "Our Node HTTP server stalls for 4 seconds and drops health checks whenever a client uploads a huge JSON export, freezing all concurrent requests.",
+      "expected_top1": ["nodejs-pro"],
+      "expected_top3": ["nodejs-pro"],
+      "forbidden_top3": ["python-pro"]
+    },
+    {
+      "id": "symptom-e2e-ci-flakiness",
+      "category": "symptom",
+      "prompt": "Our headless browser checkout spec passes locally but randomly times out on CI when the confirmation dialog animates — how should we stabilize accessible locators?",
+      "expected_top1": ["e2e-automation"],
+      "expected_top3": ["e2e-automation"],
+      "forbidden_top3": ["mobile-developer"]
+    },
+    {
+      "id": "symptom-perf-cwv-bottleneck",
+      "category": "symptom",
+      "prompt": "Real-user telemetry shows p95 LCP hit 4.9 seconds and CLS jumps on mobile; establish a measured baseline and pinpoint the bottleneck before tuning.",
+      "expected_top1": ["perf-optimizer"],
+      "expected_top3": ["perf-optimizer"],
+      "forbidden_top3": ["copywriting"]
+    },
+    {
+      "id": "symptom-root-cause-backward-trace",
+      "category": "symptom",
+      "prompt": "By the time the invoice total renders as NaN in the footer, three upstream reducers already mutated the cart object — trace backward to locate the earliest corrupt state transition.",
+      "expected_top1": ["debug-pro/root-cause-tracing"],
+      "expected_top3": ["debug-pro/root-cause-tracing"],
+      "forbidden_top3": ["project-planner"]
+    },
+    {
+      "id": "symptom-defense-layered-validation",
+      "category": "symptom",
+      "prompt": "A malformed webhook payload slipped past our gateway and poisoned a nested billing record; how do we add complementary boundary checks so unsafe data cannot bypass ownership tiers?",
+      "expected_top1": ["debug-pro/defense-in-depth"],
+      "expected_top3": ["debug-pro/defense-in-depth"]
+    },
+    {
+      "id": "symptom-ts-compiler-generics",
+      "category": "symptom",
+      "prompt": "The strict compiler refuses to narrow this discriminated union inside a generic mapped helper and fails null checks across our public type definitions.",
+      "expected_top1": ["typescript-expert"],
+      "expected_top3": ["typescript-expert"],
+      "forbidden_top3": ["tailwind-kit"]
+    },
+    {
+      "id": "symptom-data-nplus1-cpu-spike",
+      "category": "symptom",
+      "prompt": "Our orders listing endpoint fires 180 separate SQL queries per HTTP request and spikes Postgres CPU to 95 percent — analyze the query plan and indexing.",
+      "expected_top1": ["data-modeler"],
+      "expected_top3": ["data-modeler"],
+      "forbidden_top3": ["tailwind-kit"]
+    },
+    {
+      "id": "symptom-chrome-live-cors-dom",
+      "category": "symptom",
+      "prompt": "The running checkout tab freezes in Chrome with a 403 CORS preflight failure, broken DOM layout, and wrong focus order in the live browser inspector.",
+      "expected_top1": ["chrome-devtools"],
+      "expected_top3": ["chrome-devtools"],
+      "forbidden_top3": ["server-ops"]
+    },
+    {
+      "id": "symptom-linux-systemd-oom",
+      "category": "symptom",
+      "prompt": "Our systemd daemon on Ubuntu keeps getting OOM-killed overnight when host memory climbs past 8 GB — help diagnose host resources and restart supervision.",
+      "expected_top1": ["server-ops"],
+      "expected_top3": ["server-ops"],
+      "forbidden_top3": ["cicd-pipeline"]
+    },
+    {
+      "id": "symptom-knowledge-stale-wiki",
+      "category": "symptom",
+      "prompt": "Several architecture notes in our internal project wiki contradict each other, point to deleted files, and lack verified evidence from the past year.",
+      "expected_top1": ["knowledge-linter"],
+      "expected_top3": ["knowledge-linter"],
+      "forbidden_top3": ["skill-generator"]
+    },
+    {
+      "id": "symptom-vercel-preview-failure",
+      "category": "symptom",
+      "prompt": "Our preview link on Vercel keeps failing during the build step with missing environment variables right before we need to promote the release to production.",
+      "expected_top1": ["vercel-deploy"],
+      "expected_top3": ["vercel-deploy"],
+      "forbidden_top3": ["gitops"]
+    },
+    {
+      "id": "symptom-agent-context-overflow",
+      "category": "symptom",
+      "prompt": "Our multi-agent pipeline blows past the 128k prompt token budget by turn 4 because raw tool transcripts pile up across agent handoffs and memory boundaries.",
+      "expected_top1": ["context-engineering"],
+      "expected_top3": ["context-engineering"],
+      "forbidden_top3": ["perf-optimizer"]
+    },
+    {
+      "id": "overlap-nextjs-tailwind-layout",
+      "category": "overlap",
+      "prompt": "Build a responsive fullstack SSR pricing layout using nested layout.tsx server loaders, fetch cache tags, and utility-first @theme dark-mode styling.",
+      "expected_top3": ["nextjs-pro", "tailwind-kit"]
+    },
+    {
+      "id": "overlap-api-auth-scopes",
+      "category": "overlap",
+      "prompt": "Define an OpenAPI contract for our multi-tenant REST endpoints along with OAuth2 scopes, RBAC permissions, and rotating JWT session flows.",
+      "expected_top3": ["api-architect", "auth-patterns"]
+    },
+    {
+      "id": "overlap-otel-linux-ops",
+      "category": "overlap",
+      "prompt": "Instrument our Linux systemd daemon with OpenTelemetry distributed traces, structured log correlation, and host memory capacity alerts.",
+      "expected_top3": ["observability", "server-ops"]
+    },
+    {
+      "id": "overlap-mobile-ux-engineering",
+      "category": "overlap",
+      "prompt": "We are shipping a cross-platform iOS and Android banking client — specify ergonomic tap zones and tab navigation UX alongside deep-link lifecycle and release gates.",
+      "expected_top3": ["mobile-developer", "mobile-design"]
+    },
+    {
+      "id": "overlap-review-security-pr",
+      "category": "overlap",
+      "prompt": "Inspect this pull request branch for subtle correctness defects, SQL injection risks, hardcoded secrets, and vulnerable npm dependencies before merge.",
+      "expected_top3": ["code-review", "security-scanner"]
+    },
+    {
+      "id": "overlap-design-system-react-hooks",
+      "category": "overlap",
+      "prompt": "Create an accessible shared UI primitive library with semantic color scales, modular typography governance, and composable custom hooks for stateful JSX rendering.",
+      "expected_top3": ["design-system", "react-pro"]
+    },
+    {
+      "id": "overlap-brainstorm-project-plan",
+      "category": "overlap",
+      "prompt": "Our checkout rewrite goals are still ambiguous — surface hidden constraints, debate architectural trade-offs, and break the implementation into sequenced milestones.",
+      "expected_top3": ["idea-storm", "project-planner"]
+    },
+    {
+      "id": "overlap-test-strategy-e2e",
+      "category": "overlap",
+      "prompt": "Map our release risks across unit, contract, and headless browser checkout specs so we close coverage holes without flaky CI suites.",
+      "expected_top3": ["test-architect", "e2e-automation"]
+    },
+    {
+      "id": "overlap-game-3d-webgpu",
+      "category": "overlap",
+      "prompt": "We are building an interactive WebGPU and WebGL 3D game in the browser with custom PBR materials, asset bundle budgets, CPU bottleneck profiling, and render speed baselines.",
+      "expected_top3": ["game-development", "perf-optimizer"]
+    },
+    {
+      "id": "overlap-knowledge-graph-ts",
+      "category": "overlap",
+      "prompt": "Trace every repository caller and transitive dependency of this generic mapped interface to measure refactoring blast radius under strict compiler null checks.",
+      "expected_top3": ["knowledge-graph", "typescript-expert"]
+    },
+    {
+      "id": "trap-powershell-excludes-shell-script",
+      "category": "negative-trap",
+      "prompt": "Write a PowerShell script for Windows Server to rotate IIS log files and archive old folders cleanly.",
+      "forbidden_top3": ["shell-script"]
+    },
+    {
+      "id": "trap-vercel-excludes-gitops-cicd",
+      "category": "negative-trap",
+      "prompt": "Ship our static marketing page directly to Vercel with preview deployments — we are not using Kubernetes or building a custom CI pipeline.",
+      "expected_top1": ["vercel-deploy"],
+      "expected_top3": ["vercel-deploy"],
+      "forbidden_top3": ["gitops", "cicd-pipeline"]
+    },
+    {
+      "id": "trap-pentest-excludes-defensive-and-auth",
+      "category": "negative-trap",
+      "prompt": "Plan an authorized external red-team exercise mapped to MITRE ATT&CK tactics and outline the executive vulnerability report for our client.",
+      "expected_top1": ["offensive-sec"],
+      "expected_top3": ["offensive-sec"],
+      "forbidden_top3": ["security-scanner", "auth-patterns"]
+    },
+    {
+      "id": "trap-defensive-scan-excludes-offensive-and-auth",
+      "category": "negative-trap",
+      "prompt": "Scan our backend source code defensively for OWASP Top 10 flaws, hardcoded API keys, and vulnerable transitive npm packages.",
+      "expected_top1": ["security-scanner"],
+      "expected_top3": ["security-scanner"],
+      "forbidden_top3": ["offensive-sec", "auth-patterns"]
+    },
+    {
+      "id": "trap-git-rebase-excludes-cicd-gitops",
+      "category": "negative-trap",
+      "prompt": "Clean up my local feature branch by interactively rebasing three messy commits and drafting a crisp pull request description.",
+      "expected_top1": ["git-workflow"],
+      "expected_top3": ["git-workflow"],
+      "forbidden_top3": ["cicd-pipeline", "gitops"]
+    },
+    {
+      "id": "trap-playwright-excludes-agent-browser",
+      "category": "negative-trap",
+      "prompt": "Author a deterministic browser regression test suite for our signup form using accessible role locators and CI trace artifacts.",
+      "expected_top1": ["e2e-automation"],
+      "expected_top3": ["e2e-automation"],
+      "forbidden_top3": ["agent-browser"]
+    },
+    {
+      "id": "trap-mcp-inspect-excludes-mcp-builder",
+      "category": "negative-trap",
+      "prompt": "Discover which MCP servers are currently configured in my workspace, inspect their capabilities, and route a safe tool call without building a new server.",
+      "expected_top1": ["mcp-management"],
+      "expected_top3": ["mcp-management"],
+      "forbidden_top3": ["mcp-builder"]
+    },
+    {
+      "id": "trap-ai-illustration-excludes-media-processing",
+      "category": "negative-trap",
+      "prompt": "Craft a detailed visual prompt and aspect-ratio asset variant plan for an original hero graphic for our upcoming product launch.",
+      "expected_top1": ["ai-artist"],
+      "expected_top3": ["ai-artist"],
+      "forbidden_top3": ["media-processing", "code-craft"]
+    },
+    {
+      "id": "trap-review-only-excludes-code-craft",
+      "category": "negative-trap",
+      "prompt": "Inspect this pull request branch for correctness defects and residual risks — review only, do not implement or modify any code.",
+      "expected_top1": ["code-review"],
+      "expected_top3": ["code-review"],
+      "forbidden_top3": ["code-craft"]
+    },
+    {
+      "id": "trap-tailwind-only-excludes-react-nextjs",
+      "category": "negative-trap",
+      "prompt": "Clean up these responsive grid breakpoints, dark-mode hover variants, and @theme tokens in our utility-first stylesheet — CSS-only styling, no React state or Next.js routes.",
+      "expected_top1": ["tailwind-kit"],
+      "expected_top3": ["tailwind-kit"],
+      "forbidden_top3": ["react-pro", "nextjs-pro"]
+    },
+    {
+      "id": "vn-auth-login-mfa-pkce",
+      "category": "vietnamese",
+      "prompt": "Thiết kế luồng đăng nhập dùng OAuth2 PKCE, luân chuyển refresh token và bật xác thực hai lớp MFA cho ứng dụng SaaS.",
+      "expected_top1": ["auth-patterns"],
+      "expected_top3": ["auth-patterns"],
+      "forbidden_top3": ["offensive-sec"]
+    },
+    {
+      "id": "vn-db-schema-nplus1-migration",
+      "category": "vietnamese",
+      "prompt": "Cơ sở dữ liệu Postgres của mình đang bị chậm do sinh hàng trăm truy vấn N+1, cần thiết kế lại bảng, thêm chỉ mục và lập kế hoạch migration không downtime.",
+      "expected_top1": ["data-modeler"],
+      "expected_top3": ["data-modeler"],
+      "forbidden_top3": ["api-architect"]
+    },
+    {
+      "id": "vn-security-owasp-dependencies",
+      "category": "vietnamese",
+      "prompt": "Quét mã nguồn và kiểm tra bảo mật các thư viện phụ thuộc để phát hiện lỗ hổng OWASP cùng bí mật bị rò rỉ trước khi phát hành.",
+      "expected_top1": ["security-scanner"],
+      "expected_top3": ["security-scanner"],
+      "forbidden_top3": ["offensive-sec", "auth-patterns"]
+    },
+    {
+      "id": "vn-perf-baseline-cwv",
+      "category": "vietnamese",
+      "prompt": "Trang web bị giật và độ trễ API quá cao, hãy đo đạc baseline hiệu năng, kiểm tra bộ nhớ và tối ưu các chỉ số tải trang.",
+      "expected_top1": ["perf-optimizer"],
+      "expected_top3": ["perf-optimizer"],
+      "forbidden_top3": ["copywriting"]
+    },
+    {
+      "id": "vn-nextjs-rsc-cache",
+      "category": "vietnamese",
+      "prompt": "Hướng dẫn tách thành phần chạy phía server và cơ chế cache revalidation theo tag cho các layout.tsx trong framework React SSR.",
+      "expected_top1": ["nextjs-pro"],
+      "expected_top3": ["nextjs-pro"],
+      "forbidden_top3": ["mobile-developer"]
+    },
+    {
+      "id": "vn-e2e-browser-flaky",
+      "category": "vietnamese",
+      "prompt": "Bộ kiểm thử trình duyệt trên CI hay bị chập chờn ngẫu nhiên, cần đổi locator dễ truy cập hơn để ổn định luồng kiểm tra người dùng.",
+      "expected_top1": ["e2e-automation"],
+      "expected_top3": ["e2e-automation"],
+      "forbidden_top3": ["agent-browser"]
+    },
+    {
+      "id": "vn-git-rebase-pr",
+      "category": "vietnamese",
+      "prompt": "Giúp mình gom gọn lịch sử commit bằng rebase trên nhánh tính năng và chuẩn bị pull request sạch sẽ trước khi gửi duyệt.",
+      "expected_top1": ["git-workflow"],
+      "expected_top3": ["git-workflow"],
+      "forbidden_top3": ["cicd-pipeline"]
+    },
+    {
+      "id": "vn-doc-readme-adr-mermaid",
+      "category": "vietnamese",
+      "prompt": "Viết lại tài liệu hướng dẫn kho mã, ghi nhận quyết định kiến trúc ADR, lịch sử thay đổi changelog và sơ đồ Mermaid cho đội phát triển.",
+      "expected_top1": ["doc-templates"],
+      "expected_top3": ["doc-templates"],
+      "forbidden_top3": ["copywriting"]
+    },
+    {
+      "id": "vn-mobile-deeplink-release",
+      "category": "vietnamese",
+      "prompt": "Tư vấn phát triển ứng dụng di động iOS và Android có hỗ trợ deep link, thông báo đẩy và các cổng kiểm tra trước khi phát hành lên cửa hàng.",
+      "expected_top1": ["mobile-developer"],
+      "expected_top3": ["mobile-developer"],
+      "forbidden_top3": ["nextjs-pro"]
+    },
+    {
+      "id": "vn-sysdesign-distributed-tradeoffs",
+      "category": "vietnamese",
+      "prompt": "Đội mình cần thiết kế kiến trúc hệ thống xử lý thanh toán phân tán, so sánh các phương án đánh đổi kỹ thuật và lập lộ trình nâng cấp dài hạn.",
+      "expected_top1": ["system-design"],
+      "expected_top3": ["system-design"],
+      "forbidden_top3": ["code-craft"]
+    },
+    {
+      "id": "para-cloudflare-wrangler-d1",
+      "category": "paraphrase",
+      "prompt": "Promote our verified production release to Cloudflare Pages and Workers via wrangler deploy, apply remote D1 migrations, and record the rollback version ID.",
+      "expected_top1": ["cloudflare-deploy"],
+      "expected_top3": ["cloudflare-deploy"],
+      "forbidden_top3": ["vercel-deploy", "gitops"]
+    },
+    {
+      "id": "vn-cloudflare-pages-workers",
+      "category": "vietnamese",
+      "prompt": "Triển khai bản dựng lên Cloudflare Workers và Cloudflare Pages bằng wrangler deploy kèm kiểm tra D1 migrations và phương án rollback.",
+      "expected_top1": ["cloudflare-deploy"],
+      "expected_top3": ["cloudflare-deploy"],
+      "forbidden_top3": ["vercel-deploy", "gitops"]
+    },
+    {
+      "id": "para-ai-engineering-evals-rag",
+      "category": "paraphrase",
+      "prompt": "Design strict JSON schema structured outputs, hybrid RAG citation grounding, prompt-injection defense, and automated regression evals for our LLM feature.",
+      "expected_top1": ["ai-engineering"],
+      "expected_top3": ["ai-engineering"],
+      "forbidden_top3": ["ai-artist"]
+    },
+    {
+      "id": "para-cloudflare-workers-do-d1",
+      "category": "paraphrase",
+      "prompt": "Implement SQLite-backed Durable Objects with Hibernatable WebSockets and atomic D1 batch queries inside a Cloudflare Worker on workerd.",
+      "expected_top1": ["cloudflare-workers"],
+      "expected_top3": ["cloudflare-workers"],
+      "forbidden_top3": ["nodejs-pro", "vercel-deploy"]
+    }
+  ]
+}

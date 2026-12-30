@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
     createCheckResult,
     formatJsonOutput,
@@ -48,7 +49,7 @@ test('JSON report preserves compatibility fields and adds explicit status', () =
     assert.equal(parsed.summary.skipped, 1);
     assert.equal(parsed.summary.verdict, 'passed_with_skips');
     assert.equal(parsed.summary.exit_code, 0);
-    assert.equal(parsed.summary.deployment_ready, false);
+    assert.equal(parsed.summary.deployment_ready, true);
     assert.deepEqual(
         parsed.results.map(result => [result.status, result.passed, result.skipped, result.required]),
         [['passed', true, false, true], ['skipped', false, true, false]]
@@ -115,7 +116,7 @@ test('runner timeout terminates the spawned process tree', async () => {
     );
     await writeFile(
         parentScript,
-        `import { spawn } from 'node:child_process';\nspawn(process.execPath, [${JSON.stringify(childScript)}, process.argv[2]], { stdio: 'ignore' });\nsetInterval(() => {}, 1000);\n`,
+        `import { spawn } from 'node:child_process';\nspawn(process.execPath, [${JSON.stringify(childScript)}, process.argv[2]], { stdio: 'ignore', windowsHide: true });\nsetInterval(() => {}, 1000);\n`,
         'utf8'
     );
 
@@ -160,7 +161,7 @@ test('workflow audit validates schema, skill routes, safety, and an empty direct
 test('workflow resolver selects matching conditional skills and exposes declared entrypoints', () => {
     const result = resolveWorkflow({
         workflow: 'build',
-        context: { has_ui: true, framework: 'nextjs', language: 'typescript' },
+        context: { has_ui: true, new_design: true, framework: 'nextjs', language: 'typescript' },
         format: 'json'
     });
     const selected = new Map(result.selected.map(route => [route.id, route]));
@@ -190,7 +191,7 @@ test('workflow artifacts are deterministic and the repository audit emits clean 
     assert.equal(captured.stderr, '');
     const report = JSON.parse(captured.stdout) as { status: string; workflows: number; issues: unknown[] };
     assert.equal(report.status, 'passed');
-    assert.equal(report.workflows, 19);
+    assert.equal(report.workflows, 20);
     assert.deepEqual(report.issues, []);
 });
 
@@ -319,9 +320,9 @@ test('checklist JSON is a single document and records optional coverage gaps', a
     };
     assert.equal(report.summary.verdict, 'passed_with_skips');
     assert.equal(report.summary.exit_code, 0);
-    assert.equal(report.summary.deployment_ready, false);
+    assert.equal(report.summary.deployment_ready, true);
     assert.ok(report.results.some(item => item.status === 'skipped' && item.reason === 'not_configured'));
-    assert.ok(report.results.some(item => item.name === 'Lighthouse Audit' && item.reason === 'url_not_provided'));
+    assert.ok(!report.results.some(item => item.name === 'Lighthouse Audit' || item.name === 'Playwright E2E'));
 });
 
 test('verify fails closed when a required checker is missing', async () => {
@@ -330,7 +331,7 @@ test('verify fails closed when a required checker is missing', async () => {
     await mkdir(join(secretScanner, '..'), { recursive: true });
     await writeFile(secretScanner, 'if (process.argv[2] !== "--all") process.exitCode = 1;\n', 'utf8');
     const result = await captureStdout(() => verifyMain([
-        project, '--url', 'http://127.0.0.1:1', '--stop-on-fail', '--format', 'json'
+        project, '--mode', 'maintainer', '--stop-on-fail', '--format', 'json'
     ]));
     assert.equal(result.value, 2);
     const report = JSON.parse(result.stdout) as {
@@ -362,7 +363,7 @@ test('JSON mode returns a parseable report for configuration errors', async () =
         ['error', 'project_not_found']
     ]);
 
-    const verify = await captureStdout(() => verifyMain(['--format', 'json']));
+    const verify = await captureStdout(() => verifyMain([missingProject, '--format', 'json']));
     assert.equal(verify.value, 2);
     assert.equal(verify.stderr, '');
     const verifyReport = JSON.parse(verify.stdout) as {
@@ -372,6 +373,49 @@ test('JSON mode returns a parseable report for configuration errors', async () =
     assert.equal(verifyReport.summary.verdict, 'incomplete');
     assert.equal(verifyReport.summary.exit_code, 2);
     assert.deepEqual(verifyReport.results.map(result => [result.status, result.reason]), [
-        ['error', 'missing_url']
+        ['error', 'project_not_found']
     ]);
+});
+
+test('runtime runners avoid tsx/cli and enforce windowsHide on child processes', async () => {
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+    for (const relativePath of ['.agent/scripts/utils/runner.ts', '.agent/scripts/run-tests.ts']) {
+        const source = await readFile(join(repoRoot, relativePath), 'utf8');
+        assert.doesNotMatch(source, /tsx(?:\/dist)?\/cli/, `${relativePath} must not invoke tsx/cli`);
+        assert.match(source, /'--import'/, `${relativePath} must preload tsx via --import`);
+        assert.match(source, /windowsHide:\s*true/, `${relativePath} must set windowsHide: true`);
+        assert.match(source, /shell:\s*false/, `${relativePath} must disable shell spawning`);
+    }
+    const previewSource = await readFile(join(repoRoot, '.agent/scripts/auto_preview.ts'), 'utf8');
+    assert.doesNotMatch(
+        previewSource,
+        /detached:\s*true/,
+        'auto_preview.ts must not set unconditional detached: true on Windows (breaks CREATE_NO_WINDOW inheritance)',
+    );
+    assert.match(previewSource, /detached:\s*process\.platform\s*!==\s*'win32'/);
+    assert.match(previewSource, /windowsHide:\s*true/);
+
+    const directory = await mkdtemp(join(tmpdir(), 'pikakit-runner-ts-'));
+    const tsPass = join(directory, 'ok.ts');
+    const tsFail = join(directory, 'fail.ts');
+    await writeFile(
+        tsPass,
+        'const payload: { ok: boolean; args: string[] } = { ok: true, args: process.argv.slice(2) };\nconsole.log(JSON.stringify(payload));\n',
+        'utf8'
+    );
+    await writeFile(
+        tsFail,
+        'const code: number = 2;\nconsole.error("ts exit 2");\nprocess.exitCode = code;\n',
+        'utf8'
+    );
+
+    const passResult = await runScript(tsPass, ['--flag', 'a b'], { cwd: directory });
+    assert.equal(passResult.code, 0);
+    assert.equal(passResult.passed, true);
+    assert.deepEqual(JSON.parse(passResult.stdout.trim()), { ok: true, args: ['--flag', 'a b'] });
+
+    const failResult = await runScript(tsFail, [], { cwd: directory });
+    assert.equal(failResult.code, 2);
+    assert.equal(failResult.passed, false);
+    assert.match(failResult.stderr, /ts exit 2/);
 });

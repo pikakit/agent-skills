@@ -4,7 +4,7 @@ kind: reference
 impact: high
 tags: [database, schema, constraints]
 applies_to: [postgresql, relational-databases]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: PostgreSQL Data Definition
     url: https://www.postgresql.org/docs/current/ddl.html
@@ -155,12 +155,6 @@ const activeUsers = await db
 | Skip `ON DELETE` strategy | Explicitly define for every FK |
 | `CASCADE` delete by default | Default to `RESTRICT`; explicitly choose |
 
----
-
-
-
----
-
 ## Verification
 
 Test database constraints, transaction races, tenant isolation, cascade behavior, retention/deletion, and representative queries. Review generated migrations and restore a backup before approving destructive changes.
@@ -173,7 +167,3 @@ Test database constraints, transaction races, tenant isolation, cascade behavior
 | [migrations.md](migrations.md) | Migrate schema changes safely |
 | [orm-selection.md](orm-selection.md) | ORM for schema definition |
 | [SKILL.md](../SKILL.md) | Decision checklist |
-
----
-
-⚡ PikaKit v3.9.224

@@ -7,39 +7,57 @@ metadata:
   type: knowledge
   category: meta
   risk_tier: standard
-  version: "3.9.224"
+  version: "5.1.0"
   author: pikakit
   triggers: ["report task progress", "summarize agent routing", "explain validation status", "produce an execution report"]
   negative_triggers: ["execute a task", "select a specialist agent", "diagnose a code failure"]
   coordinates_with: [lifecycle-orchestrator, smart-router, problem-checker]
   capabilities: ["progress reporting", "result summarization", "validation evidence formatting"]
   platforms: [cross-platform]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 365
 ---
 
 # Execution Reporter
 
-Report observed work and evidence without inventing progress, results, agents, or checks.
+Report observed execution state, skill resolution, and verification evidence under the v5.1 fail-closed reporting contract using a scannable **Evidence-Bound Execution Receipt** without fabricating progress, checks, or readiness.
 
-## Workflow
+## Evidence-Bound Execution Receipt (3 Lines + Optional Knowledge Line)
 
-1. Capture the task objective, active phase, owners, and relevant tools from actual execution state.
-2. Separate completed, in-progress, skipped, failed, and blocked work.
-3. Include commands or checks only when they ran; label unavailable evidence explicitly.
-4. Keep intermediate updates concise and reserve the complete evidence summary for the final report.
-5. Redact credentials, tokens, private payloads, and sensitive paths before emission.
-6. Preserve machine-readable status and exit semantics when reporting structured results.
+Emit once at the end of completed `mutation`, `verification`, `service`, `deployment`, or multi-step workflow runs (omit on plain Q&A and `--format json` output):
 
-## Required Fields
+```text
+[⚡PikaKit] /<workflow> (<effort>) · resolver: <resolver_mode>
+├─ Skills: <actually-read full skills> (+<N> lazy verifiers; <M> skipped)
+└─ Checks: <P> passed, <F> failed, <S> skipped (<reason>) · <K> files changed [· verifier: <VERIFIED|REJECTED|single_agent_cold_diff>]
+```
 
-- Objective and current phase.
-- Material changes or decisions.
-- Validation performed and exact outcome.
-- Remaining risks, skips, failures, or user action.
+Append one knowledge line **only** when a verified, reusable project lesson emerged:
+- Default (non-mutating): `📝 Candidate Lesson: <concise verified claim> — run /knowledge capture to persist`
+- Persisted (only after `knowledge.ts capture --apply`, `compile`, and `knowledge-linter` all exit `0`): `📚 Learned: [<SIG-ID>] — .agent/knowledge/signals/<SIG-ID>.md (secret-scan clean, lint passed)`
+
+**Anti-Theater Invariants:** Never emit speculative `INIT → RUNNING` headers or arbitrary `L0–L3` labels; list only skills actually read or executed; never collapse `skipped`/`error`/`timeout` into `passed`; never emit `📚 Learned:` without exit `0` CLI proof.
+
+## Verification Status Taxonomy
+
+Classify every check strictly using the canonical 5-state taxonomy:
+
+- `passed`: executed and satisfied its contract (exit `0`).
+- `failed`: executed and found a defect (exit `1`).
+- `skipped`: optional or inapplicable check did not run, always qualified with a concrete reason (`skipped/not_configured`, `skipped/condition_not_met`, `skipped/effort_below_minimum`, or `skipped/not_applicable`).
+- `error`: configuration error, missing required route/checker, spawn error, or zero applicable executable checks in a mutating/validation workflow (exit `2`).
+- `timeout`: bounded operation exceeded its deadline (exit `2`).
+
+## Required Audit Fields
+
+Include every applicable v5.1 field in the completion summary:
+
+- `resolver_mode` and resolved `effort` (`quick`, `standard`, or `deep`).
+- Selected skills (`load_mode: full` vs `on_failure`) and skipped skills (`condition_not_met` / `effort_below_minimum`).
+- Workstream `owned_paths` / `worktree` merge order and `verifier_status` (`VERIFIED`, `REJECTED`, `single_agent_cold_diff`, or `not_required`).
+- Executed inner-loop and outer-loop commands with exit codes and changed files.
+- Transactional rollback actions (or preserved inspectable diffs) and residual risk.
 
 ## Boundaries
 
-Use `smart-router` for agent selection, `lifecycle-orchestrator` for phase control, and `problem-checker` for diagnostics. Reporting never changes task state by itself.
-
-Read `rules/production-gates.md` for the reporting contract and final evidence gate.
+Redact credentials, tokens, private payloads, and sensitive paths before emission. Reporting never mutates task state or `.agent/knowledge/`. Read [rules/engineering-spec.md](rules/engineering-spec.md) for the v5.1 reporting gate.

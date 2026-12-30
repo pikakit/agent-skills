@@ -1,52 +1,59 @@
 ---
-name: "mobile-developer"
+name: mobile-developer
 description: "Production mobile engineering guidance for native iOS, native Android, React Native, and Flutter. Use for implementation, lifecycle, deep links, notifications, testing, and release readiness. Do not use for design-only requests."
 metadata:
-  id: "mobile-developer"
+  id: mobile-developer
   schema_version: "2.0.0"
-  type: "knowledge"
-  category: "mobile"
-  risk_tier: "high"
+  type: knowledge
+  category: mobile
+  risk_tier: high
   version: "4.0.0"
-  author: "pikakit"
+  author: pikakit
   triggers: ["mobile application","React Native","Flutter","SwiftUI","Jetpack Compose"]
   negative_triggers: ["design-only mobile mockup","responsive website","backend-only API"]
-  coordinates_with: ["mobile-design","security-scanner","test-architect","cicd-pipeline"]
+  coordinates_with: [mobile-design, security-scanner, test-architect, cicd-pipeline]
   capabilities: ["choose a mobile implementation path","review lifecycle and platform integration","plan test and release gates"]
-  platforms: ["android","ios"]
-  last_reviewed: "2026-09-28"
+  platforms: [android, ios]
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
-# mobile-developer
+# Mobile Developer
 
-## Operating contract
+Engineer resilient iOS, Android, React Native, and Flutter apps with 60/120fps rendering, offline-first storage, hardware-backed secrets, verified deep linking, and automated release gates.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Core Engineering Decisions
+
+1. **Stack Selection**: **React Native + Expo CNG** (New Architecture Fabric/JSI/TurboModules) for TypeScript teams shipping native views; **Flutter** (Impeller) for bespoke 60/120fps cross-platform UI; **Native (SwiftUI / Jetpack Compose)** for deep OS APIs (ARKit, WatchOS/WearOS, BLE/audio/camera, Day-1 APIs) or minimal binary footprint.
+2. **60/120fps Render & Resource Discipline**: Virtualize all long lists (`FlashList`/`FlatList` + stable `keyExtractor` + `React.memo`, Flutter `ListView.builder` + `const` widgets, native `LazyVStack`/`LazyColumn`). Drive animations off the JS/main thread (Reanimated worklets / `useNativeDriver: true`, Impeller), downsample images, strip `console.log` in release builds, and respect cold-start and battery budgets.
+3. **Offline, Deep Links & Hardware Security**: Persist locally (SQLite/Drift/Room/SwiftData) with an idempotent outbox queue, explicit conflict resolution, and OS process-death recovery. Plan verified Universal Links (`apple-app-site-association`), Android App Links (`assetlinks.json`), and APNs/FCM Notification Channels from day one. Store tokens ONLY in `Keychain` / Android Keystore (`EncryptedSharedPreferences`) / `expo-secure-store` / `flutter_secure_storage` — NEVER `AsyncStorage` or `UserDefaults`.
 
 ## Workflow
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+1. Detect framework, minimum OS versions, signing setup, and toolchains — never scaffold over an existing repo.
+2. Define state, offline storage, sync conflict, navigation/process-death, deep-link, and native-module boundaries.
+3. Implement virtualized lists, off-thread animations, hardware-backed auth/storage, and lifecycle cleanup.
+4. Verify across iOS and Android (unit, widget/component, real-device E2E, release-mode profiling, signing/privacy gates).
 
-## Capabilities
+## LLM Red Flags
 
-- choose a mobile implementation path
-- review lifecycle and platform integration
-- plan test and release gates
+- `ScrollView` for long feeds, array `index` keys, or unmemoized inline `renderItem` closures.
+- Saving JWTs/tokens in `AsyncStorage`, `UserDefaults`, or plaintext `SharedPreferences`, or embedding API secrets in bundles.
+- JS-thread animations (`useNativeDriver: false`), missing Flutter `const` / `dispose()`, or shipping `console.log` in release builds.
+- Deferring offline handling, process death, or Universal/App Links until post-launch; claiming store readiness without configured signing or privacy manifests.
 
-## Safety and quality gates
+## Resource Map (14 Rules)
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+Load only the vertical matching the active stack; compiled summary in [AGENTS.md](AGENTS.md).
 
-## References
+| Domain (Count) | Rules |
+|---|---|
+| **Architecture & Frameworks (4)** | [framework-and-architecture-decisions](rules/framework-and-architecture-decisions.md), [react-native-performance-and-new-arch](rules/react-native-performance-and-new-arch.md), [flutter-performance-and-rendering](rules/flutter-performance-and-rendering.md), [mobile-anti-patterns](rules/mobile-anti-patterns.md) |
+| **Native Platforms (2)** | [android-native-patterns](rules/android-native-patterns.md), [ios-native-patterns](rules/ios-native-patterns.md) |
+| **Offline, Lifecycle & Perf (3)** | [offline-sync-and-storage](rules/offline-sync-and-storage.md), [navigation-state-and-lifecycle](rules/navigation-state-and-lifecycle.md), [memory-battery-and-startup](rules/memory-battery-and-startup.md) |
+| **Security, Push & Links (2)** | [mobile-auth-and-security](rules/mobile-auth-and-security.md), [push-notifications-and-deep-links](rules/push-notifications-and-deep-links.md) |
+| **QA, Debug & Release (3)** | [mobile-testing-strategy](rules/mobile-testing-strategy.md), [mobile-debugging-and-profiling](rules/mobile-debugging-and-profiling.md), [app-release-and-signing](rules/app-release-and-signing.md) |
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://developer.android.com/guide).
+## Boundaries
+
+- Route UX/interaction/HIG/Material design specs to `mobile-design`, deep security audits to `security-scanner`, broad test architecture to `test-architect`, and CI/CD infrastructure to `cicd-pipeline`.

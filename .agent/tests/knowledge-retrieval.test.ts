@@ -16,13 +16,15 @@ import { KnowledgeRetrievalError } from '../skills/knowledge-compiler/scripts/re
 
 interface ArtifactOptions {
   id: string;
-  kind?: 'decision' | 'concept' | 'gotcha';
+  kind?: 'decision' | 'concept' | 'gotcha' | 'invariant';
   status?: 'accepted' | 'verified' | 'reproduced' | 'proposed' | 'superseded';
+  implementationStatus?: 'not_applicable' | 'planned' | 'partial' | 'implemented' | 'rejected';
   title: string;
   claim: string;
   workspace?: string;
   platform?: string;
   lastVerified?: string;
+  reviewIntervalDays?: number;
   action?: string;
 }
 
@@ -35,7 +37,7 @@ schema_version: 1.0.0
 kind: ${kind}
 title: ${options.title}
 status: ${status}
-${kind === 'decision' ? 'implementation_status: implemented\n' : ''}scope:
+${kind === 'decision' ? `implementation_status: ${options.implementationStatus ?? 'implemented'}\n` : ''}scope:
   workspace: ${options.workspace ?? 'fixture'}
   components: [cdp]
 claim: ${JSON.stringify(options.claim)}
@@ -52,7 +54,7 @@ valid_when:
     operator: equals
     value: ${options.platform ?? 'windows'}
 last_verified: ${options.lastVerified ?? '2026-09-01'}
-review_interval_days: 365
+review_interval_days: ${options.reviewIntervalDays ?? 365}
 supersedes: []
 ${status === 'superseded' ? 'superseded_by: GOTCHA-999\n' : ''}---
 # ${options.title}
@@ -196,4 +198,106 @@ test('IDE context validation follows the versioned schema and rejects escaping p
   const root = join(tmpdir(), 'workspace', 'knowledge');
   assert.equal(isPathWithin(root, join(root, 'gotchas', 'one.md')), true);
   assert.equal(isPathWithin(root, join(tmpdir(), 'workspace', 'outside.md')), false);
+});
+
+test('smart freshness retains stale accepted implemented decisions and invariants while still skipping stale gotchas and future dates', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'knowledge-freshness-'));
+  await mkdir(join(root, 'gotchas'), { recursive: true });
+  await mkdir(join(root, 'decisions'), { recursive: true });
+  await mkdir(join(root, 'invariants'), { recursive: true });
+
+  await writeFile(join(root, 'gotchas', 'stale-gotcha.md'), artifact({
+    id: 'GOTCHA-010',
+    kind: 'gotcha',
+    status: 'verified',
+    title: 'Evidence gated promotion guard',
+    claim: 'Evidence gated promotion guard applies to volatile gotchas.',
+    lastVerified: '2026-01-01',
+    reviewIntervalDays: 90,
+  }));
+  await writeFile(join(root, 'decisions', 'stale-implemented.md'), artifact({
+    id: 'ADR-010',
+    kind: 'decision',
+    status: 'accepted',
+    implementationStatus: 'implemented',
+    title: 'Evidence gated promotion guard',
+    claim: 'Evidence gated promotion guard requires scoped verification before durable promotion.',
+    lastVerified: '2026-01-01',
+    reviewIntervalDays: 90,
+  }));
+  await writeFile(join(root, 'decisions', 'fresh-implemented.md'), artifact({
+    id: 'ADR-011',
+    kind: 'decision',
+    status: 'accepted',
+    implementationStatus: 'implemented',
+    title: 'Evidence gated promotion guard',
+    claim: 'Evidence gated promotion guard requires scoped verification before durable promotion.',
+    lastVerified: '2026-12-20',
+    reviewIntervalDays: 90,
+  }));
+  await writeFile(join(root, 'decisions', 'stale-planned.md'), artifact({
+    id: 'ADR-012',
+    kind: 'decision',
+    status: 'accepted',
+    implementationStatus: 'planned',
+    title: 'Evidence gated promotion guard',
+    claim: 'Evidence gated promotion guard planned follow-up work.',
+    lastVerified: '2026-01-01',
+    reviewIntervalDays: 90,
+  }));
+  await writeFile(join(root, 'decisions', 'future-implemented.md'), artifact({
+    id: 'ADR-013',
+    kind: 'decision',
+    status: 'accepted',
+    implementationStatus: 'implemented',
+    title: 'Evidence gated promotion guard',
+    claim: 'Evidence gated promotion guard with an invalid future review date.',
+    lastVerified: '2099-01-01',
+    reviewIntervalDays: 90,
+  }));
+  await writeFile(join(root, 'invariants', 'stale-invariant.md'), artifact({
+    id: 'INV-001',
+    kind: 'invariant',
+    status: 'verified',
+    title: 'Evidence gated promotion guard invariant',
+    claim: 'Evidence gated promotion guard invariant never bypasses explicit authorization.',
+    lastVerified: '2026-01-01',
+    reviewIntervalDays: 90,
+  }));
+
+  const index = await buildKnowledgeIndexFromRoot(root);
+  const result = queryKnowledge(index, {
+    query: 'evidence gated promotion guard',
+    context: validateIdeContext(context()),
+    now: new Date('2026-12-30T00:00:00Z'),
+  });
+
+  const freshAdr = result.selected.find(item => item.id === 'ADR-011');
+  const staleAdr = result.selected.find(item => item.id === 'ADR-010');
+  const staleInv = result.selected.find(item => item.id === 'INV-001');
+
+  assert.ok(freshAdr, 'fresh accepted implemented decision is selected');
+  assert.equal(freshAdr.stale, undefined);
+  assert.ok(!freshAdr.reasons.includes('stale_durable_retained'));
+
+  assert.ok(staleAdr, 'stale accepted implemented decision is retained by default');
+  assert.equal(staleAdr.stale, true);
+  assert.ok(staleAdr.reasons.includes('stale_durable_retained'));
+  assert.ok(freshAdr.score > staleAdr.score, 'fresh equivalent decision ranks above stale retained decision');
+
+  assert.ok(staleInv, 'stale durable invariant is retained by default');
+  assert.equal(staleInv.stale, true);
+  assert.ok(staleInv.reasons.includes('stale_durable_retained'));
+
+  assert.ok(result.skipped.some(item => item.id === 'GOTCHA-010' && item.reason === 'stale'));
+  assert.ok(result.skipped.some(item => item.id === 'ADR-012' && item.reason === 'stale'));
+  assert.ok(result.skipped.some(item => item.id === 'ADR-013' && item.reason === 'future_review_date'));
+
+  const withIncludeStale = queryKnowledge(index, {
+    query: 'evidence gated promotion guard',
+    context: validateIdeContext(context()),
+    includeStale: true,
+    now: new Date('2026-12-30T00:00:00Z'),
+  });
+  assert.ok(withIncludeStale.skipped.some(item => item.id === 'ADR-013' && item.reason === 'future_review_date'));
 });

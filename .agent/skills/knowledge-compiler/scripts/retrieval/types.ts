@@ -5,6 +5,7 @@ export type KnowledgeStatus =
   | 'accepted'
   | 'proposed'
   | 'superseded'
+  | 'deprecated'
   | 'unknown';
 
 export type KnowledgeKind =
@@ -57,6 +58,12 @@ export interface EvidenceSummary {
   result?: 'supports' | 'contradicts' | 'inconclusive';
 }
 
+export interface KnowledgeContradiction {
+  with: string;
+  status: 'open' | 'resolved';
+  rationale?: string;
+}
+
 export interface KnowledgeCondition {
   field: 'workspace' | 'component' | 'language' | 'platform' | 'ide' | 'runtime' | 'framework';
   operator: 'equals' | 'contains' | 'exists';
@@ -67,6 +74,7 @@ export interface KnowledgeDocument {
   id: string;
   kind: KnowledgeKind;
   status: KnowledgeStatus;
+  implementationStatus?: string;
   relativePath: string;
   title: string;
   claim: string;
@@ -79,6 +87,7 @@ export interface KnowledgeDocument {
   reviewIntervalDays?: number;
   supersedes: string[];
   related: string[];
+  contradictions: KnowledgeContradiction[];
   body: string;
   metadata: Record<string, unknown>;
 }
@@ -127,6 +136,7 @@ export interface KnowledgeIndex {
 
 export type SkipReason =
   | 'superseded'
+  | 'contradiction_open'
   | 'stale'
   | 'future_review_date'
   | 'status_filtered'
@@ -154,6 +164,8 @@ export interface QueryMatch {
   evidence: EvidenceSummary[];
   score: number;
   reasons: string[];
+  lastVerified?: string;
+  stale?: boolean;
 }
 
 export interface SkippedMatch {

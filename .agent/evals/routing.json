@@ -40,6 +40,25 @@
       }
     },
     {
+      "id": "ai-engineering",
+      "positive": [
+        "Use ai-engineering to handle this request: build an LLM or AI agent feature.",
+        "Use ai-engineering to handle this request: design structured outputs and tool calling.",
+        "Use ai-engineering to handle this request: implement hybrid RAG retrieval."
+      ],
+      "negative": [
+        "This request is generate Midjourney or Flux image prompts; do not route it to ai-engineering.",
+        "This request is build a standalone MCP server protocol layer; do not route it to ai-engineering."
+      ],
+      "overlap": {
+        "prompt": "Coordinate build an LLM or AI agent feature with build an MCP server.",
+        "expected_top3": [
+          "ai-engineering",
+          "mcp-builder"
+        ]
+      }
+    },
+    {
       "id": "api-architect",
       "positive": [
         "Use api-architect to handle this request: choose an API style.",
@@ -105,13 +124,51 @@
       ],
       "negative": [
         "This request is make a Git commit; do not route it to cicd-pipeline.",
-        "This request is deploy only to Vercel; do not route it to cicd-pipeline."
+        "This request is deploy a simple Vercel-only project without CI/CD release gates; do not route it to cicd-pipeline."
       ],
       "overlap": {
         "prompt": "Coordinate design a CI pipeline with review source security.",
         "expected_top3": [
           "cicd-pipeline",
           "security-scanner"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-deploy",
+      "positive": [
+        "Use cloudflare-deploy to handle this request: deploy to Cloudflare Workers.",
+        "Use cloudflare-deploy to handle this request: deploy to Cloudflare Pages.",
+        "Use cloudflare-deploy to handle this request: run wrangler deploy or rollback."
+      ],
+      "negative": [
+        "This request is deploy to Vercel; do not route it to cloudflare-deploy.",
+        "This request is configure Kubernetes GitOps; do not route it to cloudflare-deploy."
+      ],
+      "overlap": {
+        "prompt": "Coordinate deploy to Cloudflare Workers with design a CI pipeline.",
+        "expected_top3": [
+          "cloudflare-deploy",
+          "cicd-pipeline"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-workers",
+      "positive": [
+        "Use cloudflare-workers to handle this request: build Cloudflare Worker API.",
+        "Use cloudflare-workers to handle this request: Durable Objects SQLite WebSockets.",
+        "Use cloudflare-workers to handle this request: Cloudflare D1 batch queries."
+      ],
+      "negative": [
+        "This request is deploy Cloudflare release only; do not route it to cloudflare-workers.",
+        "This request is Express Node.js server; do not route it to cloudflare-workers."
+      ],
+      "overlap": {
+        "prompt": "Coordinate build Cloudflare Worker API with deploy to Cloudflare Workers.",
+        "expected_top3": [
+          "cloudflare-workers",
+          "cloudflare-deploy"
         ]
       }
     },
@@ -393,200 +450,10 @@
         "This request is create only a static illustration; do not route it to game-development."
       ],
       "overlap": {
-        "prompt": "Coordinate architect a game with game design.",
+        "prompt": "Coordinate architect a game with performance optimization.",
         "expected_top3": [
           "game-development",
-          "game-development/game-design"
-        ]
-      }
-    },
-    {
-      "id": "game-development/2d-games",
-      "positive": [
-        "Use game-development/2d-games to handle this request: 2D game.",
-        "Use game-development/2d-games to handle this request: sprite animation.",
-        "Use game-development/2d-games to handle this request: tilemap."
-      ],
-      "negative": [
-        "This request is 3D mesh modeling; do not route it to game-development/2d-games.",
-        "This request is photorealistic rendering; do not route it to game-development/2d-games."
-      ],
-      "overlap": {
-        "prompt": "Coordinate 2D game with architect a game.",
-        "expected_top3": [
-          "game-development/2d-games",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/3d-games",
-      "positive": [
-        "Use game-development/3d-games to handle this request: 3D game.",
-        "Use game-development/3d-games to handle this request: 3D rendering.",
-        "Use game-development/3d-games to handle this request: shader."
-      ],
-      "negative": [
-        "This request is pure 2D pixel art; do not route it to game-development/3d-games.",
-        "This request is static web design; do not route it to game-development/3d-games."
-      ],
-      "overlap": {
-        "prompt": "Coordinate 3D game with architect a game.",
-        "expected_top3": [
-          "game-development/3d-games",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/game-art",
-      "positive": [
-        "Use game-development/game-art to handle this request: game art.",
-        "Use game-development/game-art to handle this request: art style.",
-        "Use game-development/game-art to handle this request: asset pipeline."
-      ],
-      "negative": [
-        "This request is sound design; do not route it to game-development/game-art.",
-        "This request is network protocol; do not route it to game-development/game-art."
-      ],
-      "overlap": {
-        "prompt": "Coordinate game art with architect a game.",
-        "expected_top3": [
-          "game-development/game-art",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/game-audio",
-      "positive": [
-        "Use game-development/game-audio to handle this request: game audio.",
-        "Use game-development/game-audio to handle this request: sound design.",
-        "Use game-development/game-audio to handle this request: music integration."
-      ],
-      "negative": [
-        "This request is visual rendering; do not route it to game-development/game-audio.",
-        "This request is physics engine tuning; do not route it to game-development/game-audio."
-      ],
-      "overlap": {
-        "prompt": "Coordinate game audio with architect a game.",
-        "expected_top3": [
-          "game-development/game-audio",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/game-design",
-      "positive": [
-        "Use game-development/game-design to handle this request: game design.",
-        "Use game-development/game-design to handle this request: GDD.",
-        "Use game-development/game-design to handle this request: balancing."
-      ],
-      "negative": [
-        "This request is low-level engine rendering; do not route it to game-development/game-design.",
-        "This request is backend server hosting; do not route it to game-development/game-design."
-      ],
-      "overlap": {
-        "prompt": "Coordinate game design with architect a game.",
-        "expected_top3": [
-          "game-development/game-design",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/mobile-games",
-      "positive": [
-        "Use game-development/mobile-games to handle this request: mobile game.",
-        "Use game-development/mobile-games to handle this request: touch input.",
-        "Use game-development/mobile-games to handle this request: battery optimization."
-      ],
-      "negative": [
-        "This request is desktop-only simulations; do not route it to game-development/mobile-games.",
-        "This request is console controller mappings; do not route it to game-development/mobile-games."
-      ],
-      "overlap": {
-        "prompt": "Coordinate mobile game with architect a game.",
-        "expected_top3": [
-          "game-development/mobile-games",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/multiplayer",
-      "positive": [
-        "Use game-development/multiplayer to handle this request: multiplayer.",
-        "Use game-development/multiplayer to handle this request: networking.",
-        "Use game-development/multiplayer to handle this request: synchronization."
-      ],
-      "negative": [
-        "This request is single-player local gameplay; do not route it to game-development/multiplayer.",
-        "This request is static website deployment; do not route it to game-development/multiplayer."
-      ],
-      "overlap": {
-        "prompt": "Coordinate multiplayer with architect a game.",
-        "expected_top3": [
-          "game-development/multiplayer",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/pc-games",
-      "positive": [
-        "Use game-development/pc-games to handle this request: pc game.",
-        "Use game-development/pc-games to handle this request: console game.",
-        "Use game-development/pc-games to handle this request: engine selection."
-      ],
-      "negative": [
-        "This request is mobile touch only; do not route it to game-development/pc-games.",
-        "This request is browser casual game; do not route it to game-development/pc-games."
-      ],
-      "overlap": {
-        "prompt": "Coordinate pc game with architect a game.",
-        "expected_top3": [
-          "game-development/pc-games",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/vr-ar",
-      "positive": [
-        "Use game-development/vr-ar to handle this request: VR.",
-        "Use game-development/vr-ar to handle this request: AR.",
-        "Use game-development/vr-ar to handle this request: XR."
-      ],
-      "negative": [
-        "This request is standard 2D web app; do not route it to game-development/vr-ar.",
-        "This request is terminal tool; do not route it to game-development/vr-ar."
-      ],
-      "overlap": {
-        "prompt": "Coordinate VR with architect a game.",
-        "expected_top3": [
-          "game-development/vr-ar",
-          "game-development"
-        ]
-      }
-    },
-    {
-      "id": "game-development/web-games",
-      "positive": [
-        "Use game-development/web-games to handle this request: web game.",
-        "Use game-development/web-games to handle this request: browser game.",
-        "Use game-development/web-games to handle this request: Phaser."
-      ],
-      "negative": [
-        "This request is native console binary; do not route it to game-development/web-games.",
-        "This request is standard form-based web page; do not route it to game-development/web-games."
-      ],
-      "overlap": {
-        "prompt": "Coordinate web game with architect a game.",
-        "expected_top3": [
-          "game-development/web-games",
-          "game-development"
+          "perf-optimizer"
         ]
       }
     },
@@ -1225,7 +1092,7 @@
         "Use vercel-deploy to handle this request: promote a Vercel deployment."
       ],
       "negative": [
-        "This request is deploy to another platform; do not route it to vercel-deploy.",
+        "This request is deploy to Cloudflare Workers or Pages; do not route it to vercel-deploy.",
         "This request is design a general CI pipeline; do not route it to vercel-deploy."
       ],
       "overlap": {

@@ -1,40 +1,60 @@
 ---
-title: Deployment Patterns
+title: ADK Local Verification, Evaluation, and Cloud Deployment
+summary: Verify Google ADK agents locally via InMemoryRunner, adk web, and adk eval before deploying immutable artifacts to Cloud Run or Vertex AI Agent Engine with persistent session services.
 kind: process
 impact: high
-tags: [google-adk, deployment]
+tags: [google-adk, deployment, eval, cloud-run]
 applies_to: [google-adk-python]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: Deploy Agent Development Kit agents
-    url: https://google.github.io/adk-docs/deploy/
+  - title: Google ADK Evaluation Guide
+    url: https://google.github.io/adk-docs/evaluate/
+  - title: Deploy ADK to Cloud Run
+    url: https://google.github.io/adk-docs/deploy/cloud-run/
+  - title: Deploy ADK to Vertex AI Agent Engine
+    url: https://google.github.io/adk-docs/deploy/agent-engine/
 ---
 
-# Deployment Patterns
+# ADK Local Verification, Evaluation, and Cloud Deployment
 
 ## Preconditions
 
-- Pin the ADK, Python, and model configuration tested in staging.
-- Choose a currently documented ADK deployment target from security, latency, data residency, scaling, and operational requirements.
-- Store credentials in the platform secret manager and define service identity with least privilege.
-- Establish health, readiness, telemetry, evaluation, and cost baselines.
+- Pin `google-adk`, `google-genai`, Python version, and exact Gemini model snapshots in `pyproject.toml` and lockfile (`uv.lock`).
+- Confirm the agent package exposes `root_agent` cleanly (`my_agent/agent.py`) and reads credentials strictly from environment / Secret Manager or Workload Identity—never committed `.env` files.
+- Choose a persistent session backend for production (`DatabaseSessionService` on Cloud Run or managed `VertexAiSessionService` on Vertex AI Agent Engine)—never rely on `InMemorySessionService` across multi-replica deployments.
 
 ## Procedure
 
-1. Build an immutable artifact with locked dependencies and provenance.
-2. Validate configuration without making a model call in the liveness check.
-3. Use readiness to verify required local dependencies; keep expensive downstream probes out of high-frequency checks.
-4. Bound request size, session lifetime, tool timeouts, concurrency, and retries.
-5. Redact prompts, tool arguments, credentials, and personal data from telemetry.
-6. Deploy to a non-production environment and run offline evaluation plus controlled integration tests.
-7. Shift production traffic gradually while comparing quality, errors, latency, saturation, and cost.
+1. **Programmatic fixture testing (`InMemoryRunner`)**:
+   ```python
+   from google.adk.runners import InMemoryRunner
+   from google.genai import types
 
-Do not copy deployment snippets across ADK versions without verifying them against the pinned official documentation.
+   runner = InMemoryRunner(agent=root_agent, app_name="support_app")
+   session = await runner.session_service.create_session(
+       app_name="support_app", user_id="test_user", state={"user:tenant_id": "t_1"}
+   )
+   events = [
+       event async for event in runner.run_async(
+           user_id="test_user",
+           session_id=session.id,
+           new_message=types.Content(role="user", parts=[types.Part(text="Check status")]),
+       )
+   ]
+   ```
+2. **Interactive trace inspection**: run `adk web` (local dev UI) or `adk run my_agent` to inspect event streams, `session.state` diffs, and callback short-circuits before writing evals.
+3. **Golden-dataset evaluation (`adk eval`)**:
+   - Maintain versioned `.evalset.json` trajectories testing expected tool calls (`tool_trajectory_avg_score`) and final responses (`response_match_score`).
+   - Run `adk eval my_agent tests/evals/core.evalset.json --config_file_path tests/evals/test_config.json` in CI and block promotion on score regressions.
+4. **Deploy to target runtime**:
+   - **Cloud Run**: `adk deploy cloud_run --project=$GCP_PROJECT --region=$REGION --service_name=support-agent ./my_agent` (configure least-privilege service account, Secret Manager mounts, max-instances, and request timeouts; do not call models in liveness checks).
+   - **Vertex AI Agent Engine**: `adk deploy agent_engine --project=$GCP_PROJECT --region=$REGION --staging_bucket=gs://$BUCKET ./my_agent` for fully managed sessions and tracing.
+5. **Canary & telemetry check**: shift traffic gradually while monitoring error rate, P95 latency, token spend, and verifying prompts/PII are redacted in traces.
 
 ## Rollback
 
-Retain the previous artifact and compatible session/state schema. Route traffic back or disable the new tool/model configuration when any release budget regresses.
+Route Cloud Run traffic back to the previously recorded immutable revision (`gcloud run services update-traffic ... --to-revisions=<prev>=100`) or restore the prior Agent Engine resource version; preserve backward-compatible `session.state` keys across adjacent releases.
 
 ## Exit Gate
 
-Pass only when the official target supports the pinned version, identity and secrets are externalized, readiness is meaningful, evaluation passes, telemetry is redacted, and rollback is exercised.
+Pass only when `InMemoryRunner` unit tests and `adk eval` thresholds pass against pinned dependencies, persistent session storage and least-privilege IAM are configured, PII/secrets are absent from telemetry, and the previous revision rollback target is recorded.

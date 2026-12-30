@@ -4,7 +4,7 @@ kind: reference
 impact: critical
 tags: [authentication, review, security]
 applies_to: [web, api, backend]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
   - title: OWASP Authentication Cheat Sheet
     url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html

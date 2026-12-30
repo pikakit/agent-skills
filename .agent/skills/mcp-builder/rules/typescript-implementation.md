@@ -1,46 +1,92 @@
 ---
-title: TypeScript MCP Tool Contract
+title: TypeScript MCP Server Implementation
+summary: Build TypeScript MCP servers with @modelcontextprotocol/sdk McpServer, StdioServerTransport or StreamableHTTPServerTransport, Zod input/output schemas, tool annotations, structuredContent, and stderr-only logging.
 kind: code
 impact: high
-tags: [mcp, typescript, implementation]
+tags: [mcp, typescript, implementation, sdk]
 applies_to: [mcp-builder]
-last_reviewed: "2026-09-28"
+last_reviewed: "2026-12-30"
 sources:
-  - title: MCP build server guide
+  - title: MCP Build a Server Guide
     url: https://modelcontextprotocol.io/docs/develop/build-server
+  - title: MCP 2025-11-25 Tools Specification
+    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
 ---
 
-# TypeScript MCP Tool Contract
+# TypeScript MCP Server Implementation
 
-Pin the official TypeScript SDK and schema dependency. Keep protocol registration thin and test domain behavior independently.
+Use `@modelcontextprotocol/sdk` (`McpServer`, `StdioServerTransport`, or `StreamableHTTPServerTransport`) with Zod schemas, explicit `annotations`, `outputSchema` + `structuredContent`, `isError: true` for domain errors, and `console.error` (stderr) only.
 
 ## Incorrect
 
 ```typescript
-async function run(command: string) {
-  return exec(command);
-}
+// BAD: stdout console.log breaks stdio JSON-RPC, shell exec, no annotations or outputSchema
+server.tool('run_query', { cmd: z.string() }, async ({ cmd }) => {
+  console.log('running:', cmd); // CORRUPTS stdio framing!
+  const out = execSync(cmd).toString(); // Arbitrary command execution + unbounded output
+  return { content: [{ type: 'text', text: out }] };
+});
 ```
 
-This exposes a shell, loses argument boundaries, has no authorization or timeout, and returns unbounded process output.
+Logging to `stdout` breaks `stdio` clients immediately, shell execution removes argument boundaries, and omitting `annotations`/`outputSchema` hides side-effect risk and output structure.
 
 ## Correct
 
 ```typescript
-const ALLOWED_REPORTS = new Set(["daily", "weekly"] as const);
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
 
-async function readReport(name: string, signal: AbortSignal): Promise<string> {
-  if (!ALLOWED_REPORTS.has(name as "daily" | "weekly")) {
-    throw new Error("unsupported report");
-  }
-  const result = await reportStore.read(name, { signal });
-  if (result.length > 100_000) throw new Error("report exceeds output limit");
-  return result;
-}
+const server = new McpServer({ name: 'report-server', version: '1.0.0' });
+
+const ReportOutput = z.object({
+  report: z.enum(['daily', 'weekly']),
+  summary: z.string(),
+  rowCount: z.number().int().nonnegative(),
+});
+
+server.registerTool(
+  'get_report_summary',
+  {
+    title: 'Get Report Summary',
+    description: 'Return a bounded summary for an allowed operational report.',
+    inputSchema: {
+      report: z.enum(['daily', 'weekly']).describe('Allowed report identifier'),
+    },
+    outputSchema: ReportOutput.shape,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async ({ report }, extra) => {
+    try {
+      const data = await loadReport(report, { signal: extra.signal });
+      const structured = ReportOutput.parse(data);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structured) }],
+        structuredContent: structured,
+      };
+    } catch (err) {
+      console.error('[report-server] loadReport failed', { report, err: String(err) });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: `Unable to load ${report} report.` }],
+      };
+    }
+  },
+);
+
+// For local CLI/IDE tools use StdioServerTransport; for remote HTTPS use StreamableHTTPServerTransport
+// with Origin validation and OAuth 2.1 middleware on the HTTP server.
+await server.connect(new StdioServerTransport());
 ```
 
-Register this function through the pinned SDK with a strict input schema. Avoid double casts in production code; the narrow cast above is local to the runtime membership check and can be replaced by a schema parser.
+For remote servers, mount `StreamableHTTPServerTransport` behind HTTPS with `Origin` allowlist checks, OAuth 2.1 token validation (`iss`, `aud`, scopes), `Mcp-Session-Id` lifecycle handling, and bounded request body limits.
 
 ## Verification
 
-Compile with strict TypeScript, validate schema inference, and test invalid names, denial, timeout, cancellation, dependency failure, and output boundaries. Exercise initialization and invocation with protocol fixtures.
+- Compile with strict TypeScript (`tsc --noEmit`) and verify domain helpers independently of the MCP transport.
+- Run protocol integration tests (via `InMemoryTransport` or MCP Inspector) covering `initialize`, `tools/list` annotations/schemas, `structuredContent` validation, `isError: true` error responses, `AbortSignal` cancellation, and zero non-JSON-RPC bytes on `stdout`.

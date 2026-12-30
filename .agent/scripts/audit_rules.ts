@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ValidateFunction } from 'ajv';
 import {
@@ -66,6 +66,24 @@ interface AuditContext {
   sourcePolicy: SourcePolicy;
 }
 
+function normalizeModulePath(target: string): string {
+  const resolved = resolve(target);
+  let canonical: string;
+  try {
+    canonical = realpathSync(resolved);
+  } catch {
+    canonical = resolved;
+  }
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+function isOutsideRoot(projectRoot: string, target: string): boolean {
+  const rel = relative(projectRoot, target);
+  if (isAbsolute(rel)) return true;
+  const posixRel = rel.replace(/\\/g, '/');
+  return posixRel === '..' || posixRel.startsWith('../');
+}
+
 function displayPath(projectRoot: string, path: string): string {
   return relative(projectRoot, path).replace(/\\/g, '/');
 }
@@ -101,7 +119,7 @@ function validateSources(
     if (source.internal_ref) {
       const target = resolveRuleReference(context.projectRoot, rulePath, source.internal_ref);
       const projectRelative = displayPath(context.projectRoot, target);
-      if (projectRelative.startsWith('../') || projectRelative === '..') {
+      if (isOutsideRoot(context.projectRoot, target)) {
         issues.push(`internal_ref outside project root: ${source.internal_ref}`);
       } else if (!existsSync(target)) {
         issues.push(`missing internal_ref: ${source.internal_ref}`);
@@ -124,8 +142,7 @@ function validateCoordinates(metadata: GlobalRuleMetadata, context: AuditContext
   }
   for (const knowledge of metadata.coordinates_with.knowledge) {
     const target = resolve(context.projectRoot, knowledge);
-    const targetRelative = displayPath(context.projectRoot, target);
-    if (targetRelative.startsWith('../') || !existsSync(target)) {
+    if (isOutsideRoot(context.projectRoot, target) || !existsSync(target)) {
       issues.push(`missing or outside-root knowledge target: ${knowledge}`);
     }
   }
@@ -139,8 +156,7 @@ function validateMarkdownLinks(rulePath: string, body: string, context: AuditCon
     const pathPart = raw.split('#', 1)[0];
     if (!pathPart || /^(?:https?:|mailto:)/i.test(pathPart)) continue;
     const target = resolveRuleReference(context.projectRoot, rulePath, decodeURIComponent(pathPart));
-    const targetRelative = displayPath(context.projectRoot, target);
-    if (targetRelative.startsWith('../') || !existsSync(target)) issues.push(`broken relative link: ${raw}`);
+    if (isOutsideRoot(context.projectRoot, target) || !existsSync(target)) issues.push(`broken relative link: ${raw}`);
   }
   return issues;
 }
@@ -193,6 +209,9 @@ export function auditGlobalRuleContent(
   const metadata = parsed.frontmatter;
   const expectedId = expectedGlobalRuleId(file);
   if (metadata.id !== expectedId) issues.push(`id must match filename: ${expectedId}`);
+  if (metadata.activation === 'always_on' && metadata.trigger !== 'always_on') {
+    issues.push('always_on activation requires trigger: always_on');
+  }
   if (!isReviewFresh(metadata.last_reviewed, metadata.review_interval_days, now)) {
     issues.push(`review is stale for ${metadata.risk_tier} risk`);
   }
@@ -262,6 +281,12 @@ interface CliOptions {
   format: 'text' | 'json';
 }
 
+function requestedJson(args: string[]): boolean {
+  return args.includes('--json')
+    || args.includes('--format=json')
+    || args.some((argument, index) => argument === '--format' && args[index + 1] === 'json');
+}
+
 function parseArgs(args: string[]): CliOptions {
   let project = '.';
   let projectSet = false;
@@ -272,6 +297,12 @@ function parseArgs(args: string[]): CliOptions {
       const candidate = args[++index];
       if (candidate !== 'text' && candidate !== 'json') throw new Error('--format must be text or json');
       format = candidate;
+    } else if (argument === '--format=json' || argument === '--json') {
+      format = 'json';
+    } else if (argument === '--format=text') {
+      format = 'text';
+    } else if (argument.startsWith('--format=')) {
+      throw new Error('--format must be text or json');
     } else if (argument.startsWith('-')) throw new Error(`Unknown option: ${argument}`);
     else if (projectSet) throw new Error('Only one project path is supported');
     else {
@@ -288,8 +319,7 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
     options = parseArgs(args);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    const jsonRequested = args.some((argument, index) => argument === '--format' && args[index + 1] === 'json');
-    if (jsonRequested) {
+    if (requestedJson(args)) {
       console.log(JSON.stringify({ schema_version: '2.0.0', status: 'error', rules: 0, warnings: 0, issues: [], message }));
     } else console.error(message);
     return 2;
@@ -311,6 +341,8 @@ export function main(args = process.argv.slice(2)): 0 | 1 | 2 {
   }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain = Boolean(
+  process.argv[1] && normalizeModulePath(process.argv[1]) === normalizeModulePath(fileURLToPath(import.meta.url)),
+);
 if (isMain) process.exitCode = main();
 

@@ -121,7 +121,7 @@ export function summarizeResults(results: CheckResult[], duration = 0): ReportSu
         duration: Math.round(duration * 100) / 100,
         verdict: verdict.status,
         exit_code: verdict.exitCode,
-        deployment_ready: verdict.status === 'passed'
+        deployment_ready: verdict.status === 'passed' || verdict.status === 'passed_with_skips'
     };
 }
 

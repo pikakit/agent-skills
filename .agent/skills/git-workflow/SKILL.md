@@ -14,28 +14,41 @@ metadata:
   coordinates_with: [cicd-pipeline, code-review, security-scanner]
   capabilities: [commit-planning, branch-management, pull-request-preparation, history-recovery]
   platforms: [git, github, gitlab]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
 # Git Workflow
 
-Produce reviewable changes while preserving user work and repository policy.
+Produce atomic, reviewable Git history while preserving unrelated user edits, enforcing repository branch policy, and keeping every history operation recoverable.
 
 ## Workflow
 
-1. Inspect status, branch, remotes, staged changes, and repository instructions.
-2. Separate unrelated changes; never stage or rewrite work without understanding ownership.
-3. Scan the intended diff for secrets, generated noise, and accidental binary files.
-4. Run relevant checks before committing and record unavailable checks.
-5. Use an imperative, scoped commit message that explains the outcome.
-6. Re-read the committed diff before push or pull-request creation.
-7. Push or merge only when explicitly within scope; report remote side effects.
+1. **Inspect First**: Run read-only checks (`git status -sb`, `git branch -vv`, `git diff --stat`, `git log -n 5 --oneline`) to map branch tracking, staged state, and unrelated working-tree modifications.
+2. **Isolate Parallel Work**: Prefer `git worktree add` for parallel branches or clean verification builds instead of juggling `git stash` stacks across a dirty working tree.
+3. **Stage Intentionally**: Partition cohesive changes by path or hunk (`git add -p`); exclude secrets, `.env` files, build artifacts, and unrelated user edits.
+4. **Verify Before Commit**: Run task-relevant checks and secret scans; never bypass hooks with `--no-verify` unless explicitly authorized by the user.
+5. **Choose Integration Strategy Explicitly**:
+   - **Squash merge**: default for noisy feature PRs into `main` to keep linear revertible history.
+   - **Rebase + fast-forward**: only for unshared local/PR branches with explicit team policy; never rebase commits already shared with collaborators.
+   - **Merge commit**: when preserving multi-commit milestone provenance or release-branch history matters.
+6. **Push & PR Safely**: Re-read `git show --stat` / `git diff origin/<base>...HEAD`; push or merge only when explicitly within scope, and use `--force-with-lease --force-if-includes` for any authorized branch rewrite.
 
-## Destructive Operations
+## Destructive & Recovery Guardrails
 
-Resolve exact refs before rebase, reset, force-push, or branch deletion. Create a recoverable ref when practical. Require explicit authorization for history rewriting and use force-with-lease rather than unconditional force.
+- Resolve exact SHAs and create a backup branch/tag (`git branch backup/<name> HEAD`) before any rebase, filter, or reset.
+- Recover lost local commits via `git reflog` before attempting manual reconstruction; use `git revert` (not history rewrite) on protected/shared branches.
+- Require explicit user authorization before `push`, `merge`, `rebase`, `reset`, `clean`, or branch deletion.
 
-## Exit Gate
+## LLM Red Flags
 
-Require a clean understanding of included paths, passing relevant checks, no detected secret, and a reviewable diff. Treat scan or hook failure as blocking. Read [engineering-spec.md](rules/engineering-spec.md) for recovery procedures.
+- Running `git reset --hard`, `git clean -fd`, or `git checkout -- .` on a dirty working tree and wiping unrelated user edits.
+- Using bare `git push --force` instead of `git push --force-with-lease --force-if-includes` after an authorized rebase.
+- Switching branches over dirty changes with blind `git stash` chains instead of `git worktree add` isolation.
+- Passing `--no-verify` or `git commit -a` to bypass failing hooks or sweep untracked/unrelated modifications into a commit.
+- Rebasing a shared branch (`main`, `develop`, or a branch with co-authors) instead of using `git revert` or a merge commit.
+- Treating a missing secret scanner or skipped pre-commit hook as a clean commit gate.
+
+## Exit Gate & Resources
+
+Require intentional paths, passing relevant checks, zero detected secrets, and authorized remote effects. Read [rules/engineering-spec.md](rules/engineering-spec.md) for recovery procedures and [AGENTS.md](AGENTS.md) for the compiled rule manifest.

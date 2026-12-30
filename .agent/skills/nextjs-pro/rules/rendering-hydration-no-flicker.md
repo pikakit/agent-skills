@@ -1,90 +1,69 @@
 ---
-"title": "Prevent Hydration Mismatch Without Flickering"
-"kind": "code"
-"impact": "standard"
-"tags":
-  - "rendering"
-  - "ssr"
-  - "hydration"
-  - "localStorage"
-  - "flicker"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs/messages/react-hydration-error"
-    "title": "Next.js hydration error guidance"
-  - "url": "https://nextjs.org/docs/app/guides/content-security-policy"
-    "title": "Next.js Content Security Policy guide"
+title: "Prevent Hydration Mismatch Without Theme Flicker"
+summary: "Render SSR-consistent preferences from cookies or use a CSP-safe beforeInteractive bootstrap instead of reading localStorage during render or flashing inside useEffect."
+kind: code
+impact: high
+tags:
+  - nextjs
+  - ssr
+  - hydration
+  - csp
+  - theme
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js React Hydration Error Reference"
+    url: "https://nextjs.org/docs/messages/react-hydration-error"
+  - title: "Next.js Content Security Policy Guide"
+    url: "https://nextjs.org/docs/app/guides/content-security-policy"
 ---
 
-# Prevent Hydration Mismatch Without Flickering
+# Prevent Hydration Mismatch Without Theme Flicker
 
-## Prevent Hydration Mismatch Without Flickering
-
-Render preference-dependent markup from request data when possible. When a preference exists only in browser storage, use a reviewed pre-hydration bootstrap that complies with the application's Content Security Policy (CSP). Never use this presentation technique for authentication or authorization state.
+Reading `localStorage` during render crashes SSR, while applying preferences only inside `useEffect` causes a visible light-to-dark flash (FOUC). Persist visual preferences in a cookie read on the server, or use a minimal, CSP-compliant `beforeInteractive` bootstrap script for browser-only storage. Never store auth or authorization state in this pattern.
 
 ## Incorrect
-```tsx
-function ThemeWrapper({ children }: { children: ReactNode }) {
-  // localStorage is not available on server - throws error
-  const theme = localStorage.getItem('theme') || 'light'
-  
-  return (
-    <div className={theme}>
-      {children}
-    </div>
-  )
-}
-```
 
-Server-side rendering will fail because `localStorage` is undefined.
-
-## Incorrect
 ```tsx
-function ThemeWrapper({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState('light')
-  
+'use client'
+import { useEffect, useState } from 'react'
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  // Renders 'light' on SSR and initial hydration, then flashes to 'dark' after mount
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+
   useEffect(() => {
-    // Runs after hydration - causes visible flash
     const stored = localStorage.getItem('theme')
-    if (stored) {
-      setTheme(stored)
-    }
+    if (stored === 'dark') setTheme('dark')
   }, [])
-  
-  return (
-    <div className={theme}>
-      {children}
-    </div>
-  )
+
+  return <div data-theme={theme}>{children}</div>
 }
 ```
-
-Component first renders with default value (`light`), then updates after hydration, causing a visible flash of incorrect content.
 
 ## Correct
+
 ```tsx
-// app/layout.tsx
+// app/layout.tsx (Server Component)
 import { cookies } from 'next/headers'
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const storedTheme = (await cookies()).get('theme')?.value
-  const theme = storedTheme === 'dark' ? 'dark' : 'light'
+  const cookieTheme = (await cookies()).get('theme')?.value
+  const theme = cookieTheme === 'dark' ? 'dark' : 'light'
 
   return (
-    <html data-theme={theme}>
+    <html lang="en" data-theme={theme}>
       <body>{children}</body>
     </html>
   )
 }
 ```
 
-The server and first client render now agree because both receive the same theme value. Update the cookie when the user changes theme so the next request remains consistent.
-
-If the preference must remain in `localStorage`, place a small audited script in `public/theme-init.js`, load it from the root layout with `next/script` and `strategy="beforeInteractive"`, and limit `suppressHydrationWarning` to the single element whose attribute the script changes. Prefer an external same-origin script under a `script-src 'self'` policy; when the application uses nonce-based CSP, pass the request nonce through the documented Next.js CSP integration. Do not add `unsafe-inline` for this feature.
+- When the route must remain statically cached (no `cookies()` call on the server), place a tiny audited script in `public/theme-init.js`, load it in `app/layout.tsx` via `next/script` with `strategy="beforeInteractive"`, and add `suppressHydrationWarning` only to `<html>`.
+- Never weaken Content Security Policy with `'unsafe-inline'` for theme scripts; use a same-origin static file under `script-src 'self'` or pass a per-request CSP nonce.
 
 ## Verification
 
-Run the repository typecheck and a production browser test with JavaScript enabled, disabled, and storage unavailable. Verify the initial DOM has the intended theme, hydration emits no warning, and the production CSP reports no violation.
+Test a production build (`next build && next start`) with dark theme selected and confirm zero hydration warnings in the console, zero initial flash on hard reload, and zero CSP violations.

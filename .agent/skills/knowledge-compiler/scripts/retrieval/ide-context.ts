@@ -1,13 +1,49 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
+import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import type { ApplicabilityContext } from './types.ts';
 import { KnowledgeRetrievalError } from './types.ts';
 
-const schemaPath = fileURLToPath(new URL('../../../../standards/ide-context.schema.json', import.meta.url));
-const schema = JSON.parse(readFileSync(schemaPath, 'utf8')) as object;
-const validate = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(schema);
+let cachedValidator: ValidateFunction | undefined;
+
+function resolveIdeContextSchemaPath(): string {
+  const scriptPath = fileURLToPath(import.meta.url);
+  const scriptDir = dirname(scriptPath);
+  const candidates = [
+    resolve(process.cwd(), '.agent', 'standards', 'ide-context.schema.json'),
+    resolve(scriptDir, '..', 'standards', 'ide-context.schema.json'),
+    resolve(scriptDir, '..', '..', 'standards', 'ide-context.schema.json'),
+    fileURLToPath(new URL('../../../../standards/ide-context.schema.json', import.meta.url)),
+    fileURLToPath(new URL('../../../../../.agent/standards/ide-context.schema.json', import.meta.url)),
+  ];
+  try {
+    const realDir = dirname(realpathSync(scriptPath));
+    candidates.push(
+      resolve(realDir, '..', 'standards', 'ide-context.schema.json'),
+      resolve(realDir, '..', '..', 'standards', 'ide-context.schema.json'),
+      resolve(realDir, '../../../../standards/ide-context.schema.json'),
+    );
+  } catch {
+    // ignore realpath resolution errors
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new KnowledgeRetrievalError(
+    'ERR_KNOWLEDGE_LOAD',
+    `unable to locate ide-context.schema.json (searched: ${candidates.join(', ')})`,
+  );
+}
+
+function getValidator(): ValidateFunction {
+  if (!cachedValidator) {
+    const schemaPath = resolveIdeContextSchemaPath();
+    const schema = JSON.parse(readFileSync(schemaPath, 'utf8')) as object;
+    cachedValidator = new Ajv2020({ allErrors: true, strict: true, allowUnionTypes: true }).compile(schema);
+  }
+  return cachedValidator;
+}
 
 function issue(error: ErrorObject): string {
   return `${error.instancePath || '/'} ${error.message ?? 'is invalid'}`;
@@ -15,12 +51,20 @@ function issue(error: ErrorObject): string {
 
 function assertRelativePath(value: string, label: string): void {
   const normalized = value.replace(/\\/g, '/');
-  if (value.includes('\0') || isAbsolute(value) || normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) {
+  const segments = normalized.split('/');
+  if (
+    value.includes('\0')
+    || isAbsolute(value)
+    || normalized.startsWith('/')
+    || /^[A-Za-z]:/.test(value)
+    || segments.includes('..')
+  ) {
     throw new KnowledgeRetrievalError('ERR_PATH_OUTSIDE_ROOT', `${label} must stay within the workspace`);
   }
 }
 
 export function validateIdeContext(value: unknown): ApplicabilityContext {
+  const validate = getValidator();
   if (!validate(value)) {
     throw new KnowledgeRetrievalError('ERR_INVALID_CONTEXT', `invalid IDE context: ${(validate.errors ?? []).map(issue).join('; ')}`);
   }

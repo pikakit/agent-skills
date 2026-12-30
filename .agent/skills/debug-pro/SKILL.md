@@ -14,39 +14,64 @@ metadata:
   coordinates_with: ["problem-checker","test-architect","observability"]
   capabilities: ["form falsifiable hypotheses","trace failures to origin","verify fixes against regressions"]
   platforms: ["cross-platform"]
-  last_reviewed: "2026-09-28"
+  last_reviewed: "2026-12-30"
   review_interval_days: 180
 ---
 
-# debug-pro
+# Debug Pro
 
-## Operating contract
+Diagnose failures, regressions, and flakes through strict phase discipline. No speculative patches, no symptom masking, and no fix claims without fresh evidence.
 
-Use this skill only when the request matches its positive triggers and none of its negative triggers. Establish the target platform, constraints, and acceptance evidence before recommending changes. Prefer repository conventions and official platform behavior over generic patterns.
+## Intake Baseline
 
-## Workflow
+Gather these from code, logs, and git history first; ask the user only for details that cannot be observed locally:
+- **Exact signal**: verbatim error, stack trace, exit code, or failing assertion.
+- **Repro**: minimal command/payload (for flakes: trigger rate and preconditions).
+- **Delta & env**: expected vs. actual behavior, runtime/OS versions, recent commits/config diffs.
 
-1. Confirm scope, ownership boundaries, runtime versions, and risk.
-2. Inspect the relevant implementation and reproduce or baseline the current behavior.
-3. Select the smallest applicable rules from `rules/` or the guidance below.
-4. State trade-offs and failure modes before changing code or configuration.
-5. Verify with the narrowest reliable checks, then run the project gate.
-6. Report evidence, residual risk, and rollback conditions.
+## Strict 4-Phase Methodology
 
-## Capabilities
+Advance only when the current phase's exit gate is satisfied:
 
-- form falsifiable hypotheses
-- trace failures to origin
-- verify fixes against regressions
+1. **Reproduce**: Build the smallest deterministic repro and capture failing output verbatim. For flakes, log frequency, timing, and shared state instead of guessing.
+2. **Isolate**: Test one falsifiable hypothesis at a time—define confirming vs. disconfirming evidence first:
+   - Regression window: `git bisect start`, `git log --oneline -20`, `git blame`.
+   - Deep-stack symptom: trace backward via [root-cause-tracing/SKILL.md](root-cause-tracing/SKILL.md).
+   - Test/file pollution: bisect tests via [root-cause-tracing/find-polluter.sh](root-cause-tracing/find-polluter.sh) *(requires bash / Git Bash on Windows)*.
+   - Complex flow: binary-halve inputs, isolate one test, remove unrelated state.
+3. **Understand (5 Whys)**: Ask "why?" down the causal chain until the root cause explains **all** symptoms. Separate observed facts from hypotheses; if falsified, return to Phase 2.
+4. **Fix & Verify**: Patch the causal producer, not the leaf crash site. Layer guards via [defense-in-depth/SKILL.md](defense-in-depth/SKILL.md), add a **Red → Green** regression test, and pass [verification-before-completion/SKILL.md](verification-before-completion/SKILL.md) plus [rules/production-gates.md](rules/production-gates.md).
 
-## Safety and quality gates
+## Phase Transitions
 
-- Treat missing inputs, failed tools, and ambiguous results as errors rather than success.
-- Preserve public interfaces unless the task explicitly authorizes a breaking change.
-- Do not claim support for tools, APIs, or metrics that were not observed or sourced.
-- Redact credentials and personal data from examples, logs, and diagnostics.
-- Require accessible behavior and deterministic verification where the platform supports them.
+```text
+REPRODUCE  -> ISOLATE     [repro captured verbatim]
+ISOLATE    -> UNDERSTAND  [failing boundary/producer narrowed]
+UNDERSTAND -> FIX_VERIFY  [root cause explains all symptoms]
+UNDERSTAND -> ISOLATE     [hypothesis disproven]
+FIX_VERIFY -> REPRODUCE   [verification failed or regression appeared]
+ANY_PHASE  -> REPRODUCE   [red flag triggered]
+```
 
-## References
+## 5 Red Flags (Mandatory Return to Phase 1)
 
-Load only the rule files relevant to the current decision. The authoritative external baseline is [official documentation](https://nodejs.org/en/learn/getting-started/debugging).
+| Red Flag | Why It Fails |
+|---|---|
+| "Quick fix for now, investigate later" | Masks the defect while the broken producer persists |
+| "Let's try changing X and see" | Shotgun edits break causality and add regressions |
+| "It's probably X, let me patch that" | Unverified guess treated as root cause |
+| "Should work now / seems fixed" | Speculation instead of fresh execution output |
+| "Existing tests pass, we're done" | Unrelated passing tests do not prove the defect path |
+
+## Boundaries & Routing
+
+Route test-suite architecture to `test-architect`, non-bug diff review to `code-review`, static diagnostic sweeps to `problem-checker`, and telemetry setup to `observability`.
+
+| Resource | When to Load |
+|---|---|
+| [root-cause-tracing/SKILL.md](root-cause-tracing/SKILL.md) | Symptom fires far downstream from its bad producer |
+| [root-cause-tracing/find-polluter.sh](root-cause-tracing/find-polluter.sh) | Unknown test creates unwanted files or state *(requires bash / Git Bash on Windows)* |
+| [defense-in-depth/SKILL.md](defense-in-depth/SKILL.md) | After root cause is proven; block invalid state across layers |
+| [verification-before-completion/SKILL.md](verification-before-completion/SKILL.md) | Before any completion claim; enforce fresh evidence |
+| [rules/production-gates.md](rules/production-gates.md) | Rollback baseline and release exit gate |
+| [AGENTS.md](AGENTS.md) | Compiled mandatory rule index |

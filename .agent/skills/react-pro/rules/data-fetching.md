@@ -7,17 +7,13 @@
   - "fetching"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+  - "url": "https://tanstack.com/query/latest/docs/framework/react/overview"
+    "title": "TanStack Query React Overview"
 ---
 
 # Data Fetching with TanStack Query
-
-## Scope
-
-Apply this guidance only to the declared platforms and repository-confirmed versions.
 
 ## Guidance
 
@@ -126,21 +122,22 @@ export const postsApi = {
 
 | ❌ Don't | ✅ Do |
 |---------|-------|
-| `const { data, isLoading }` + early return | `useSuspenseQuery` + Suspense |
-| Inline fetch in component | API service layer |
-| `useEffect` + `fetch` | `useSuspenseQuery` |
-| Manual loading states | Suspense boundaries |
+| `useEffect` + `fetch` without cancellation/cache | `useSuspenseQuery` (with Suspense/ErrorBoundary) or `useQuery` (for conditional/inline states) |
+| Inline unvalidated `fetch` ignoring `res.ok` | Typed API service layer checking `res.ok` |
+| Copying query data into `useState`/Zustand | Read directly from TanStack Query cache |
+| Mounting `useSuspenseQuery` without boundaries | Enclose in `ErrorBoundary` + `Suspense` |
 
 ---
 
-## 🔗 Related
+## Related
 
 | File | When to Read |
 |------|-------------|
-| [component-patterns.md](component-patterns.md) | Component structure using useSuspenseQuery |
-| [performance.md](performance.md) | Lazy loading and memoization |
-| [file-organization.md](file-organization.md) | Where to place api/ services |
-| [../SKILL.md](../SKILL.md) | No early returns rule |
+| [component-patterns.md](component-patterns.md) | Component structure using Suspense boundaries |
+| [state-management.md](state-management.md) | Choosing `useSuspenseQuery` vs `useQuery` + Zustand |
+| [performance-optimization.md](performance-optimization.md) | Avoiding waterfalls and optimizing renders |
+| [file-organization.md](file-organization.md) | Where to place `api/` services |
+| [../SKILL.md](../SKILL.md) | Core React Pro state hierarchy |
 
 ## Verification
 

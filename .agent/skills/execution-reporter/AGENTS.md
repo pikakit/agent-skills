@@ -1,13 +1,13 @@
 # Execution Reporter Agent Rules
 
-> Generated from 1 source rules for execution-reporter v3.9.224. Do not edit directly.
+> Generated from 1 source rules for execution-reporter v5.1.0. Do not edit directly.
 
-## Mandatory Rules
+## Reference & Stack-Specific Rules
 
 | Impact | Kind | Rule | Requirement |
 |---|---|---|---|
-| standard | process | [Execution Progress and Reporting Gate](references/AGENTS.full.md#rule-engineering-spec) | - Identify active task, executing agent, conversation scope, and reported phases. |
+| standard | process | [Execution Progress and Reporting Gate](rules/engineering-spec.md) | Record `resolver_mode`, resolved `effort`, actually read `full` skills, executed `on_failure` lazy verifiers, and every skipped route with its exact reason (`condition_not_met` or `effort_below_minimu |
 
 ## Use
 
-Apply every relevant rule. Open the linked full rule before implementation, review, or release decisions.
+Apply every mandatory rule that matches the target scope, and load reference or stack-specific rules only when applicable. Open the linked rule file directly before implementation, review, or release decisions.

@@ -1,92 +1,64 @@
 {
-    "$schema": "https://json.schemastore.org/tsconfig",
-    "display": "Strict TypeScript 5.x",
-    "compilerOptions": {
-        // =========================================================================
-        // STRICTNESS (Maximum Type Safety)
-        // =========================================================================
-        "strict": true,
-        "noUncheckedIndexedAccess": true,
-        "noImplicitOverride": true,
-        "noPropertyAccessFromIndexSignature": true,
-        "exactOptionalPropertyTypes": true,
-        "noFallthroughCasesInSwitch": true,
-        "forceConsistentCasingInFileNames": true,
-        // =========================================================================
-        // MODULE SYSTEM (Modern ESM)
-        // =========================================================================
-        "module": "ESNext",
-        "moduleResolution": "bundler",
-        "resolveJsonModule": true,
-        "esModuleInterop": true,
-        "allowSyntheticDefaultImports": true,
-        "isolatedModules": true,
-        "verbatimModuleSyntax": true,
-        // =========================================================================
-        // OUTPUT
-        // =========================================================================
-        "target": "ES2022",
-        "lib": [
-            "ES2022",
-            "DOM",
-            "DOM.Iterable"
-        ],
-        "declaration": true,
-        "declarationMap": true,
-        "sourceMap": true,
-        // =========================================================================
-        // PERFORMANCE
-        // =========================================================================
-        "skipLibCheck": true,
-        "incremental": true,
-        // =========================================================================
-        // PATH ALIASES
-        // =========================================================================
-        "baseUrl": ".",
-        "paths": {
-            "@/*": [
-                "./src/*"
-            ],
-            "@/components/*": [
-                "./src/components/*"
-            ],
-            "@/lib/*": [
-                "./src/lib/*"
-            ],
-            "@/types/*": [
-                "./src/types/*"
-            ],
-            "@/utils/*": [
-                "./src/utils/*"
-            ]
-        },
-        // =========================================================================
-        // JSX (for React projects)
-        // =========================================================================
-        // "jsx": "react-jsx",
-        // =========================================================================
-        // EMIT
-        // =========================================================================
-        "noEmit": true, // Let bundler handle emit
-        // "outDir": "./dist",
-        // "rootDir": "./src",
-        // =========================================================================
-        // DECORATORS (if needed)
-        // =========================================================================
-        // "experimentalDecorators": true,
-        // "emitDecoratorMetadata": true
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Strict TypeScript 5.8–6.0 (App / Bundler)",
+  "compilerOptions": {
+    // =========================================================================
+    // STRICTNESS & SOUNDNESS
+    // =========================================================================
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // =========================================================================
+    // MODERN ESM, NODE TYPE-STRIPPING & TS 6.0 READINESS
+    // =========================================================================
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+
+    // Explicitly declare ambient @types packages (TS 6.0 defaults types to [])
+    // "types": ["node"],
+
+    // =========================================================================
+    // EMIT (Application Mode — Bundler or Runtime Handles Emit)
+    // =========================================================================
+    "noEmit": true,
+    // For publishable libraries emitting .d.ts files, REMOVE "noEmit": true and enable:
+    // "outDir": "./dist",
+    // "rootDir": "./src",
+    // "declaration": true,
+    // "declarationMap": true,
+    // "sourceMap": true,
+    // "isolatedDeclarations": true,
+    // "module": "NodeNext",
+    // "moduleResolution": "NodeNext",
+
+    // =========================================================================
+    // PATH ALIASES (TS 6.0 removes deprecated "baseUrl": "." — use ./ prefixes)
+    // =========================================================================
+    "paths": {
+      "@/*": ["./src/*"]
     },
-    "include": [
-        "src/**/*.ts",
-        "src/**/*.tsx",
-        "src/**/*.d.ts"
-    ],
-    "exclude": [
-        "node_modules",
-        "dist",
-        "build",
-        "coverage",
-        "**/*.test.ts",
-        "**/*.spec.ts"
-    ]
+
+    // =========================================================================
+    // PERFORMANCE
+    // =========================================================================
+    "skipLibCheck": true,
+    "incremental": true
+
+    // For React projects:
+    // "jsx": "react-jsx"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"],
+  "exclude": ["node_modules", "dist", "build", "coverage"]
 }

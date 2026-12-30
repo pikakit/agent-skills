@@ -38,23 +38,24 @@ interface TextScanResult {
     violations: SecretViolation[];
 }
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ZERO_WIDTH_CHARS = /[\u200B\u200C\u200D\u200E\u200F\uFEFF\u00AD]/g;
 const IGNORED_DIRECTORIES = new Set([
-    '.git', '.cache', '.next', '.nuxt', '.output', '.turbo', '.vercel',
+    '.astro', '.cache', '.git', '.next', '.nuxt', '.output', '.pikakit-cache',
+    '.svelte-kit', '.turbo', '.venv', '.vercel', '.wrangler',
     'build', 'coverage', 'dist', 'node_modules', 'out', 'playwright-report',
-    'test-results',
+    'test-results', 'venv',
 ]);
 const TEXT_EXTENSIONS = new Set([
-    '.bash', '.cfg', '.cjs', '.conf', '.cs', '.css', '.csv', '.env', '.go',
-    '.gql', '.graphql', '.html', '.ini', '.java', '.js', '.json', '.jsonc',
-    '.jsx', '.kt', '.kts', '.md', '.mdx', '.mjs', '.php', '.ps1', '.py',
-    '.rb', '.rs', '.scss', '.sh', '.sql', '.swift', '.toml', '.ts', '.tsx',
-    '.txt', '.xml', '.yaml', '.yml', '.zsh',
+    '.astro', '.bash', '.cfg', '.cjs', '.conf', '.cs', '.css', '.csv', '.cts',
+    '.env', '.go', '.gql', '.graphql', '.html', '.ini', '.java', '.js', '.json',
+    '.jsonc', '.jsx', '.key', '.kt', '.kts', '.md', '.mdx', '.mjs', '.mts',
+    '.pem', '.php', '.ps1', '.py', '.rb', '.rs', '.scss', '.sh', '.sql',
+    '.svelte', '.swift', '.tf', '.tfvars', '.toml', '.ts', '.tsx', '.txt',
+    '.vue', '.xml', '.yaml', '.yml', '.zsh',
 ]);
 const TEXT_BASENAMES = new Set([
     '.netrc', '.npmrc', '.pypirc', '.yarnrc', 'dockerfile', 'gemfile',
-    'makefile', 'procfile', 'requirements.txt',
+    'id_ed25519', 'id_rsa', 'makefile', 'procfile', 'requirements.txt',
 ]);
 
 const SECRET_PATTERNS: SecretRule[] = [
@@ -62,13 +63,13 @@ const SECRET_PATTERNS: SecretRule[] = [
     { id: 'SEC-02', type: 'openai-key', pattern: /\bsk-(?:proj-)?[A-Za-z0-9][A-Za-z0-9_-]{20,}\b/, description: 'OpenAI API key', exclude: /\bsk-ant-/ },
     { id: 'SEC-03', type: 'github-token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{80,})\b/, description: 'GitHub personal access token' },
     { id: 'SEC-04', type: 'aws-access-key', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, description: 'AWS access key ID' },
-    { id: 'SEC-05', type: 'db-uri-credentials', pattern: /\b(?:postgres|mysql|mongodb|redis|amqp):\/\/[^:\s/@]+:[^@\s]{4,}@\S+/, description: 'Database connection URI with credentials' },
+    { id: 'SEC-05', type: 'db-uri-credentials', pattern: /\b(?:postgresql|postgres|mysql|mongodb\+srv|mongodb|rediss|redis|amqps|amqp):\/\/[^:\s/@]+:[^@\s]{4,}@\S+/, description: 'Database connection URI with credentials' },
     { id: 'SEC-06', type: 'slack-token', pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, description: 'Slack API token' },
     { id: 'SEC-07', type: 'stripe-live-key', pattern: /\bsk_live_[A-Za-z0-9]{24,}\b/, description: 'Stripe live secret key' },
     { id: 'SEC-08', type: 'google-api-key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/, description: 'Google API key' },
-    { id: 'SEC-09', type: 'vault-token', pattern: /\b(?:hvs|hvb|s)\.[A-Za-z0-9._-]{20,}\b/, description: 'HashiCorp Vault token' },
+    { id: 'SEC-09', type: 'vault-token', pattern: /(?:\b(?:hvs|hvb)\.[A-Za-z0-9._-]{20,}\b|(?<![A-Za-z0-9_.$])s\.[A-Za-z0-9]{24}(?![A-Za-z0-9_.$]))/, description: 'HashiCorp Vault token' },
     { id: 'SEC-10', type: 'jwt', pattern: /\beyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_.+/=-]*\b/, description: 'JSON Web Token' },
-    { id: 'SEC-11', type: 'pem-private-key', pattern: /-----BEGIN (?:RSA |OPENSSH |DSA |EC )?PRIVATE KEY-----/, description: 'PEM private key block' },
+    { id: 'SEC-11', type: 'pem-private-key', pattern: /-----BEGIN (?:(?:RSA |OPENSSH |DSA |EC |ECDSA |ENCRYPTED )?PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----/, description: 'PEM or PGP private key block' },
     { id: 'SEC-12', type: 'bearer-token', pattern: /\bbearer\s+[A-Za-z0-9._~+/\-]{20,}\b/i, description: 'Bearer authentication token' },
 ];
 
@@ -76,9 +77,20 @@ function globalPattern(pattern: RegExp): RegExp {
     return new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
 }
 
-function isFalsePositive(line: string, match: string): boolean {
-    return /(?:YOUR[-_]?KEY[-_]?HERE|EXAMPLE|PLACEHOLDER|REDACTED)/i.test(match)
-        || /^(?:postgres|mysql|mongodb|redis|amqp):\/\/test:test@(?:localhost|127\.0\.0\.1)(?:[/:]|$)/i.test(match)
+const EXPLICIT_PLACEHOLDER_LITERAL = /(?:^|[^A-Za-z0-9])(?:YOUR[-_]?(?:API[-_]?)?(?:KEY|TOKEN|SECRET)(?:[-_]?HERE)?|EXAMPLE[-_]?(?:API[-_]?)?(?:KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL)|PLACEHOLDER[-_]?(?:API[-_]?)?(?:KEY|TOKEN|SECRET)|<REDACTED>|REDACTED[-_]?(?:KEY|TOKEN|SECRET))(?:[^A-Za-z0-9]|$)/i;
+const WHOLE_BODY_PLACEHOLDER = /^(?:YOUR[-_]?(?:API[-_]?)?(?:KEY|TOKEN|SECRET)(?:[-_]?HERE)?|EXAMPLE(?:[-_](?:API[-_]?)?(?:KEY|TOKEN|SECRET|VALUE|PLACEHOLDER))?|PLACEHOLDER(?:[-_](?:KEY|TOKEN|SECRET|VALUE))?|<?REDACTED>?|x+|\*+)$/i;
+
+function stripSecretPrefix(match: string): string {
+    return match
+        .replace(/^bearer\s+/i, '')
+        .replace(/^(?:sk-ant-|sk-proj-|sk-|sk_live_|github_pat_|gh[pousr]_|xox[baprs]-|hvs\.|hvb\.|s\.|AIza)/i, '');
+}
+
+function isFalsePositive(_line: string, match: string): boolean {
+    const body = stripSecretPrefix(match);
+    return EXPLICIT_PLACEHOLDER_LITERAL.test(match)
+        || WHOLE_BODY_PLACEHOLDER.test(body)
+        || /^(?:postgresql|postgres|mysql|mongodb\+srv|mongodb|rediss|redis|amqps|amqp):\/\/(?:test:test|user:pass(?:word)?)@(?:localhost|127\.0\.0\.1|host)(?:[/:?]|$)/i.test(match)
         || /^x+$/i.test(match)
         || /^\*+$/.test(match);
 }
@@ -134,6 +146,8 @@ function looksBinary(buffer: Buffer): boolean {
 function shouldScanFile(filePath: string): boolean {
     const base = path.basename(filePath).toLowerCase();
     return base.startsWith('.env')
+        || base === '.dev.vars'
+        || base.startsWith('.dev.vars.')
         || TEXT_BASENAMES.has(base)
         || TEXT_EXTENSIONS.has(path.extname(base));
 }
@@ -221,29 +235,94 @@ function printText(targetPath: string, result: DirectoryScanResult): void {
     else console.log('Status: CLEAN');
 }
 
+interface SecretScannerCliOptions {
+    targetPath: string;
+    json: boolean;
+}
+
+function requestedJson(args: string[]): boolean {
+    return args.includes('--json')
+        || args.includes('--format=json')
+        || args.some((arg, index) => arg === '--format' && args[index + 1] === 'json');
+}
+
+function parseSecretScannerArgs(args: string[]): SecretScannerCliOptions {
+    let format: 'text' | 'json' = 'text';
+    let scanAll = false;
+    let rootDir: string | undefined;
+    const positional: string[] = [];
+
+    for (let index = 0; index < args.length; index++) {
+        const arg = args[index]!;
+        if (arg === '--json' || arg === '--format=json') {
+            format = 'json';
+        } else if (arg === '--format=text') {
+            format = 'text';
+        } else if (arg === '--format') {
+            const value = args[++index];
+            if (value !== 'json' && value !== 'text') throw new Error('--format must be text or json');
+            format = value;
+        } else if (arg.startsWith('--format=')) {
+            throw new Error('--format must be text or json');
+        } else if (arg === '--all') {
+            scanAll = true;
+        } else if (arg === '--root') {
+            const value = args[++index];
+            if (!value || value.startsWith('-')) throw new Error('--root requires a directory path');
+            rootDir = value;
+        } else if (arg.startsWith('--root=')) {
+            const value = arg.slice('--root='.length);
+            if (!value) throw new Error('--root requires a directory path');
+            rootDir = value;
+        } else if (arg.startsWith('-')) {
+            throw new Error(`Unknown option: ${arg}`);
+        } else {
+            positional.push(arg);
+        }
+    }
+
+    const usage = 'Usage: secret-scanner.ts <path|--all|--root <dir>> [--format json|text] [--json]';
+    if (scanAll && positional.length > 0) throw new Error(usage);
+    if (!scanAll && !rootDir && positional.length !== 1) throw new Error(usage);
+    if (positional.length > 1) throw new Error(usage);
+
+    const targetPath = rootDir
+        ? (positional.length === 1 ? path.resolve(rootDir, positional[0]!) : path.resolve(rootDir))
+        : (scanAll ? path.resolve(process.cwd()) : path.resolve(positional[0]!));
+
+    return { targetPath, json: format === 'json' };
+}
+
 export function runSecretScannerCli(args: string[]): number {
-    const json = args.includes('--json');
-    const positional = args.filter(arg => !arg.startsWith('--'));
-    const scanAll = args.includes('--all');
-    if ((!scanAll && positional.length !== 1) || (scanAll && positional.length > 0)) {
-        const message = 'Usage: secret-scanner.ts <path|--all> [--json]';
-        if (json) console.log(JSON.stringify({ status: 'ERROR', error: message }));
+    let options: SecretScannerCliOptions;
+    try {
+        options = parseSecretScannerArgs(args);
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (requestedJson(args)) console.log(JSON.stringify({ status: 'ERROR', error: message }));
         else console.error(message);
         return 2;
     }
 
-    const targetPath = scanAll
-        ? path.resolve(__dirname, '..', '..', '..', '..')
-        : path.resolve(positional[0]);
-    const result = scanPath(targetPath);
+    const result = scanPath(options.targetPath);
     const status = result.errors.length > 0
         ? 'ERROR'
         : result.violations.length > 0 ? 'FAILED' : 'CLEAN';
-    if (json) console.log(JSON.stringify({ status, targetPath, ...result }));
-    else printText(targetPath, result);
+    if (options.json) console.log(JSON.stringify({ status, targetPath: options.targetPath, ...result }));
+    else printText(options.targetPath, result);
     return status === 'CLEAN' ? 0 : status === 'FAILED' ? 1 : 2;
 }
 
-const isMain = process.argv[1]
-    && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+function normalizeEntrypointPath(targetPath: string): string {
+    let canonical: string;
+    try {
+        canonical = fs.realpathSync(targetPath);
+    } catch {
+        canonical = path.resolve(targetPath);
+    }
+    return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
+
+const isMain = Boolean(process.argv[1])
+    && normalizeEntrypointPath(process.argv[1]!) === normalizeEntrypointPath(fileURLToPath(import.meta.url));
 if (isMain) process.exitCode = runSecretScannerCli(process.argv.slice(2));

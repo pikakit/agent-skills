@@ -9,10 +9,10 @@
   - "AAA"
 "applies_to":
   - "web"
-"last_reviewed": "2026-09-28"
+"last_reviewed": "2026-12-30"
 "sources":
-  - "url": "https://react.dev/reference/react"
-    "title": "Official documentation"
+  - "url": "https://testing-library.com/docs/react-testing-library/intro/"
+    "title": "React Testing Library Introduction"
 ---
 
 # React Testing Patterns

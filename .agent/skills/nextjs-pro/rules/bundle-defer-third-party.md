@@ -1,64 +1,71 @@
 ---
-"title": "Defer Non-Critical Third-Party Libraries"
-"kind": "code"
-"impact": "standard"
-"tags":
-  - "bundle"
-  - "third-party"
-  - "analytics"
-  - "defer"
-"applies_to":
-  - "node"
-  - "web"
-"last_reviewed": "2026-09-28"
-"sources":
-  - "url": "https://nextjs.org/docs"
-    "title": "Official documentation"
+title: "Defer Non-Critical Third-Party Scripts and Widgets"
+summary: "Load analytics, chat widgets, and tracking scripts via next/script (afterInteractive or lazyOnload) or deferred client boundaries so they never block LCP or hydration."
+kind: code
+impact: standard
+tags:
+  - nextjs
+  - bundle
+  - third-party
+  - scripts
+applies_to:
+  - node
+  - web
+last_reviewed: "2026-12-30"
+sources:
+  - title: "Next.js Script Optimization Guide"
+    url: "https://nextjs.org/docs/app/guides/scripts"
+  - title: "Next.js Lazy Loading Guide"
+    url: "https://nextjs.org/docs/app/guides/lazy-loading"
 ---
 
-# Defer Non-Critical Third-Party Libraries
+# Defer Non-Critical Third-Party Scripts and Widgets
 
-## Defer Non-Critical Third-Party Libraries
-
-Analytics, logging, and error tracking don't block user interaction. Load them after hydration.
+Third-party analytics, session replay, and support chat SDKs should never compete with initial HTML parsing or React hydration. Use `next/script` with `strategy="afterInteractive"` or `strategy="lazyOnload"`, or lazy-load React SDK wrappers inside a `'use client'` dynamic wrapper.
 
 ## Incorrect
-```tsx
-import { Analytics } from '@vercel/analytics/react'
 
-export default function RootLayout({ children }) {
+```tsx
+// app/layout.tsx
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html>
-      <body>
-        {children}
-        <Analytics />
-      </body>
+    <html lang="en">
+      <head>
+        {/* Synchronous external script blocks HTML parsing and LCP */}
+        <script src="https://cdn.example-analytics.com/tracker.js" />
+      </head>
+      <body>{children}</body>
     </html>
   )
 }
 ```
 
 ## Correct
+
 ```tsx
-import dynamic from 'next/dynamic'
+// app/layout.tsx
+import Script from 'next/script'
+import { DeferredAnalytics } from '@/components/deferred-analytics'
 
-const Analytics = dynamic(
-  () => import('@vercel/analytics/react').then(m => m.Analytics),
-  { ssr: false }
-)
-
-export default function RootLayout({ children }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html>
+    <html lang="en">
       <body>
         {children}
-        <Analytics />
+        <Script
+          src="https://cdn.example-analytics.com/tracker.js"
+          strategy="lazyOnload"
+        />
+        <DeferredAnalytics />
       </body>
     </html>
   )
 }
 ```
 
+- Reserve `strategy="beforeInteractive"` strictly for critical pre-hydration scripts (such as consent/CSP-safe theme bootstraps); default non-critical telemetry to `afterInteractive` or `lazyOnload`.
+- For React-based SDK components, wrap them with `next/dynamic(..., { ssr: false })` inside a small `'use client'` component (`DeferredAnalytics`).
+
 ## Verification
 
-Run the repository typecheck and the narrowest behavioral tests that exercise this rule. Confirm error paths and observable output, not only successful compilation.
+Inspect the Network waterfall in DevTools (throttled 4G) to verify third-party script requests fire after initial hydration and do not block First Contentful Paint or Largest Contentful Paint.
