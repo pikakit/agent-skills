@@ -9,7 +9,7 @@
 
 **Built for frontier reasoning models (Gemini, Claude, GPT/Codex) across Antigravity, Claude Code, Codex, Cursor, Windsurf, Gemini CLI, and GitHub Copilot.**
 
-[![npm](https://img.shields.io/badge/npm-v4.0.0-7c3aed?style=for-the-badge&logo=npm&logoColor=white&labelColor=18181b)](https://www.npmjs.com/package/pikakit)
+[![npm](https://img.shields.io/badge/npm-v4.0.1-7c3aed?style=for-the-badge&logo=npm&logoColor=white&labelColor=18181b)](https://www.npmjs.com/package/pikakit)
 [![Skills](https://img.shields.io/badge/55_skills-06b6d4?style=for-the-badge&labelColor=18181b)](https://github.com/pikakit/agent-skills)
 [![Workflows](https://img.shields.io/badge/20_workflows-10b981?style=for-the-badge&labelColor=18181b)](https://github.com/pikakit/agent-skills)
 [![Runtime](https://img.shields.io/badge/19_zero--dep_.mjs-f59e0b?style=for-the-badge&labelColor=18181b)](.agent/runtime/manifest.json)
@@ -199,7 +199,7 @@ MIT — see [`LICENSE`](LICENSE).
 
 <div align="center">
 
-**PikaKit v4.0.0** · 55 Public (58 Total) Skills · 20 Workflows · 17 Entrypoints · 5 Rules · Frontier Agent Skill Kit
+**PikaKit v4.0.1** · 55 Public (58 Total) Skills · 20 Workflows · 17 Entrypoints · 5 Rules · Frontier Agent Skill Kit
 
 [⭐ Star on GitHub](https://github.com/pikakit/agent-skills) · [Install via npm](https://www.npmjs.com/package/pikakit) · [pikakit.com](https://pikakit.com)
 

@@ -1,6 +1,6 @@
 # PikaKit Skill Design Guide
 
-> PikaKit v4.0.0. The machine-readable authority is `.agent/standards/skill.schema.json`; production requirements live in `.agent/standards/PRODUCTION_RUBRIC.md`.
+> PikaKit v4.0.1. The machine-readable authority is `.agent/standards/skill.schema.json`; production requirements live in `.agent/standards/PRODUCTION_RUBRIC.md`.
 
 ## Ownership
 
