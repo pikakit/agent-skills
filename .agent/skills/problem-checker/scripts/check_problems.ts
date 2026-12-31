@@ -553,8 +553,18 @@ function applyAutoFixes(problems: Diagnostic[], directory: string): FixBatch {
     return { fixed, unfixed, snapshots };
 }
 
+function safeRealpath(targetPath: string): string {
+    try {
+        return fs.realpathSync(targetPath);
+    } catch {
+        return targetPath;
+    }
+}
+
 function diagnosticFingerprint(diagnostic: Diagnostic, directory: string): string {
-    const relativeFile = diagnostic.file ? path.relative(directory, diagnostic.file) : '<global>';
+    const relativeFile = diagnostic.file
+        ? path.relative(safeRealpath(directory), safeRealpath(diagnostic.file))
+        : '<global>';
     const file = process.platform === 'win32' ? relativeFile.toLowerCase() : relativeFile;
     return `${file}|${diagnostic.severity}|${diagnostic.code}|${diagnostic.message.replace(/\s+/g, ' ').trim()}`;
 }
@@ -596,6 +606,7 @@ function createResult(directory: string): ProblemCheckerResult {
 
 export async function runProblemChecker(options: ProblemCheckerOptions): Promise<{ exitCode: 0 | 1 | 2; result: ProblemCheckerResult }> {
     const directory = path.resolve(options.directory);
+    const realDirectory = safeRealpath(directory);
     const check = options.typeCheck ?? runTypeCheck;
     const log = options.onLog ?? (() => undefined);
     const result = createResult(directory);
@@ -694,7 +705,7 @@ export async function runProblemChecker(options: ProblemCheckerOptions): Promise
         result.diagnosticsAfter = { errors: currentErrors.length, warnings: currentWarnings.length };
         log(`Cycle ${cycle}: accepted ${batch.fixed.length} fix(es)`);
         if (after.length === 0) {
-            result.changedFiles = [...new Set(result.changedFiles.map(file => path.relative(directory, file)))];
+            result.changedFiles = [...new Set(result.changedFiles.map(file => path.relative(realDirectory, safeRealpath(file))))];
             return { exitCode: 0, result };
         }
     }
@@ -703,7 +714,7 @@ export async function runProblemChecker(options: ProblemCheckerOptions): Promise
     result.errors = currentErrors;
     result.warnings = currentWarnings;
     result.diagnosticsAfter = { errors: currentErrors.length, warnings: currentWarnings.length };
-    result.changedFiles = [...new Set(result.changedFiles.map(file => path.relative(directory, file)))];
+    result.changedFiles = [...new Set(result.changedFiles.map(file => path.relative(realDirectory, safeRealpath(file))))];
     return { exitCode: 1, result };
 }
 

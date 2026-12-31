@@ -2,6 +2,7 @@
 /** Cross-platform PID persistence and verified process termination. */
 
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
@@ -41,11 +42,38 @@ export async function deletePidFile(pidFile: string): Promise<void> {
     }
 }
 
+function isLinuxZombie(pid: number): boolean {
+    if (process.platform !== 'linux') return false;
+    try {
+        const stat = readFileSync(`/proc/${pid}/stat`, 'utf-8');
+        const closingParen = stat.lastIndexOf(')');
+        if (closingParen === -1) return false;
+        const state = stat.slice(closingParen + 2).trimStart()[0];
+        return state === 'Z' || state === 'X';
+    } catch (error: unknown) {
+        return (error as NodeJS.ErrnoException).code === 'ENOENT';
+    }
+}
+
+async function isPosixZombie(pid: number): Promise<boolean> {
+    if (process.platform === 'win32') return false;
+    if (process.platform === 'linux') return isLinuxZombie(pid);
+    try {
+        const { stdout } = await execFileAsync('ps', ['-o', 'stat=', '-p', String(pid)], {
+            windowsHide: true,
+        });
+        const stat = stdout.trim();
+        return stat.length === 0 || stat.startsWith('Z');
+    } catch {
+        return true;
+    }
+}
+
 export function isRunning(pid: number): boolean {
     assertPid(pid);
     try {
         process.kill(pid, 0);
-        return true;
+        return !isLinuxZombie(pid);
     } catch (error: unknown) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ESRCH') return false;
@@ -54,13 +82,18 @@ export function isRunning(pid: number): boolean {
     }
 }
 
+async function isAlive(pid: number): Promise<boolean> {
+    if (!isRunning(pid)) return false;
+    return !(await isPosixZombie(pid));
+}
+
 async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        if (!isRunning(pid)) return true;
+        if (!(await isAlive(pid))) return true;
         await new Promise<void>(resolve => setTimeout(resolve, 100));
     }
-    return !isRunning(pid);
+    return !(await isAlive(pid));
 }
 
 export async function killProcess(
@@ -69,7 +102,7 @@ export async function killProcess(
     graceMs = 5_000,
 ): Promise<void> {
     assertPid(pid);
-    if (!isRunning(pid)) return;
+    if (!(await isAlive(pid))) return;
 
     try {
         process.kill(pid, signal);
@@ -104,7 +137,7 @@ async function runTaskkill(pid: number, force: boolean): Promise<void> {
 
 export async function killProcessTree(pid: number, graceMs = 2_000): Promise<void> {
     assertPid(pid);
-    if (!isRunning(pid)) return;
+    if (!(await isAlive(pid))) return;
 
     if (process.platform === 'win32') {
         try {

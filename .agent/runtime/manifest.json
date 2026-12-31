@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "entry_count": 19,
   "chunk_count": 14,
-  "total_bytes": 877939,
+  "total_bytes": 878899,
   "entries": {
     ".agent/scripts/auto_preview.ts": ".agent/runtime/auto_preview.mjs",
     ".agent/scripts/checklist.ts": ".agent/runtime/checklist.mjs",

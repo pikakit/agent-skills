@@ -216,12 +216,14 @@ test('E2E auto_preview: verify subcommand, exit 2 on bad flags, and no deadlock 
     const bad = runScript('.agent/scripts/auto_preview.ts', ['unknown-action', '--root', repo]);
     assert.equal(bad.status, 2);
 
-    // Spawn an owned sleeper process that does NOT listen on port 43991 (unhealthy state)
+    // Spawn an owned detached sleeper process that does NOT listen on port 43991 (unhealthy state)
     sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
       cwd: tmpdir(),
+      detached: true,
       windowsHide: true,
       stdio: 'ignore',
     });
+    sleeper.unref();
     assert.ok(sleeper.pid && sleeper.pid > 0);
 
     // Capture exact process identity via auto_preview status/process helper on this platform

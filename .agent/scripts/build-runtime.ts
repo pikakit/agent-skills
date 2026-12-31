@@ -85,8 +85,9 @@ function createPikakitRuntimePlugin(root: string): esbuild.Plugin {
                     return null;
                 }
 
-                let contents = await readFile(args.path, 'utf8');
-                let modified = false;
+                const rawContents = await readFile(args.path, 'utf8');
+                let contents = rawContents.replace(/\r\n/g, '\n');
+                let modified = contents !== rawContents;
 
                 // 1. Statically bundle ajv-formats (avoids runtime node_modules require AND avoids
                 //    top-level `const require` colliding with the ESM banner's `const require`).
