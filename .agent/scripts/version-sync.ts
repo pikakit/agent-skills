@@ -277,7 +277,7 @@ export function syncVersion(options: VersionSyncOptions = {}): VersionSyncResult
     }
   }
 
-  // 5. Optional companion CLI + extension sync (--sync-cli <path>)
+  // 5. Optional companion CLI sync (--sync-cli <path>)
   if (options.syncCli) {
     const cliRoot = resolve(options.syncCli);
     if (!existsSync(join(cliRoot, 'package.json'))) {
@@ -285,11 +285,6 @@ export function syncVersion(options: VersionSyncOptions = {}): VersionSyncResult
     }
     stage(join(cliRoot, 'package.json'), updateJsonVersion(join(cliRoot, 'package.json'), targetVersion, false));
     stage(join(cliRoot, 'package-lock.json'), updateJsonVersion(join(cliRoot, 'package-lock.json'), targetVersion, true));
-    const extRoot = join(cliRoot, 'packages', 'pikakit-extension');
-    if (existsSync(join(extRoot, 'package.json'))) {
-      stage(join(extRoot, 'package.json'), updateJsonVersion(join(extRoot, 'package.json'), targetVersion, false));
-      stage(join(extRoot, 'package-lock.json'), updateJsonVersion(join(extRoot, 'package-lock.json'), targetVersion, true));
-    }
   }
 
   const changedFiles = [...pendingWrites.keys()]

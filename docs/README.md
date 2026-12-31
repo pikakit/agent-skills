@@ -1,6 +1,6 @@
 # PikaKit Documentation Catalog
 
-> PikaKit v4.0.1 | 55 public (58 total) skills | 20 workflows | 17 executable entrypoints | 5 rules
+> PikaKit v4.0.2 | 55 public (58 total) skills | 20 workflows | 17 executable entrypoints | 5 rules
 
 This catalog describes the contracts enforced in CI. Counts and capabilities are derived strictly from tracked descriptors and schemas, never inferred from marketing prose.
 
